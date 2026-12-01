@@ -1,8 +1,8 @@
-import { Suspense } from "react";
+import { SnapSpendApp } from "@/components/layout/SnapSpendApp";
+import { createClient } from "@/lib/supabase/server";
+import type { DailyLog, UserCategoryRow } from "@/types/snapspend";
 import { connection } from "next/server";
-import { createClient } from "@/utils/supabase/server";
-import { SnapSpendApp } from "@/components/SnapSpendApp";
-import type { DailyLog } from "@/types/snapspend";
+import { Suspense } from "react";
 
 async function SnapSpendContent() {
   await connection();
@@ -12,19 +12,30 @@ async function SnapSpendContent() {
   } = await supabase.auth.getUser();
 
   let logs: DailyLog[] = [];
+  let categories: UserCategoryRow[] = [];
   if (user) {
-    const { data } = await supabase
-      .from("daily_logs")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(500);
-    logs = (data as DailyLog[]) ?? [];
+    const [{ data: logsData }, { data: catsData }] = await Promise.all([
+      supabase
+        .from("daily_logs")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(500),
+      supabase
+        .from("user_categories")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+    ]);
+    logs = (logsData as DailyLog[]) ?? [];
+    categories = (catsData as UserCategoryRow[]) ?? [];
   }
 
   return (
     <SnapSpendApp
       initialLogs={logs}
+      initialCategories={categories}
       initialUserId={user?.id ?? null}
       initialNowIso={new Date().toISOString()}
     />
@@ -43,7 +54,7 @@ function SnapSpendSkeleton() {
         {Array.from({ length: 12 }).map((_, i) => (
           <div
             key={i}
-            className="h-[58px] rounded-2xl bg-white/75 dark:bg-zinc-900/65 border border-slate-200/80 dark:border-white/10"
+            className="h-14.5 rounded-2xl bg-white/75 dark:bg-zinc-900/65 border border-slate-200/80 dark:border-white/10"
           />
         ))}
       </div>

@@ -1,6 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  LocketCameraModal,
+  type CapturedWebPResult,
+} from "@/components/photos/LocketCameraModal";
+import {
+  extractReceiptStoragePath,
+  formatDateWithWeekday,
+  formatVND,
+  parseLocalYmd,
+  toLocalYmd,
+} from "@/lib/format";
+import { fetchWithSessionRetry } from "@/lib/supabase/auth";
+import { createClient } from "@/lib/supabase/client";
+import { resolveLogType, type DailyLog } from "@/types/snapspend";
 import {
   Calendar,
   Camera,
@@ -11,20 +24,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { createClient } from "@/utils/supabase/client";
-import {
-  extractReceiptStoragePath,
-  formatDateWithWeekday,
-  formatVND,
-  parseLocalYmd,
-  resolveLogType,
-  toLocalYmd,
-  type DailyLog,
-} from "@/types/snapspend";
-import {
-  LocketCameraModal,
-  type CapturedWebPResult,
-} from "@/components/LocketCameraModal";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 
 interface PhotoJournalViewProps {
   logs: DailyLog[];
@@ -68,9 +69,10 @@ export function PhotoJournalView({
   const [cameraOpen, setCameraOpen] = useState(false);
   const [captured, setCaptured] = useState<CapturedWebPResult | null>(null);
   const [caption, setCaption] = useState("");
-  const [selectedDate, setSelectedDate] = useState(() => toLocalYmd(initialDate));
+  const [selectedDate, setSelectedDate] = useState(() =>
+    toLocalYmd(initialDate),
+  );
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
 
   const saveDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -85,7 +87,7 @@ export function PhotoJournalView({
 
   const momentPhotos = useMemo(
     () => logs.filter((log) => Boolean(log.image_url)),
-    [logs]
+    [logs],
   );
 
   const latestPhotoUrl = momentPhotos[0]?.image_url ?? null;
@@ -97,7 +99,8 @@ export function PhotoJournalView({
     let max = 12;
     for (const log of momentPhotos) {
       const d = new Date(log.created_at);
-      const diff = (curYear - d.getFullYear()) * 12 + (curMonth - d.getMonth()) + 1;
+      const diff =
+        (curYear - d.getFullYear()) * 12 + (curMonth - d.getMonth()) + 1;
       if (diff > max) max = diff;
     }
     return max;
@@ -114,7 +117,7 @@ export function PhotoJournalView({
           setMonthsCount((prev) => Math.min(maxMonths, prev + 1));
         }
       },
-      { rootMargin: "120px" }
+      { rootMargin: "120px" },
     );
 
     observer.observe(el);
@@ -162,7 +165,7 @@ export function PhotoJournalView({
   const selectedDayPhotos = useMemo(() => {
     if (!selectedDayYmd) return [];
     return momentPhotos.filter(
-      (log) => toLocalYmd(new Date(log.created_at)) === selectedDayYmd
+      (log) => toLocalYmd(new Date(log.created_at)) === selectedDayYmd,
     );
   }, [momentPhotos, selectedDayYmd]);
 
@@ -170,7 +173,6 @@ export function PhotoJournalView({
     const dialog = saveDialogRef.current;
     if (!dialog) return;
     if (captured) {
-      setSaveError(null);
       setSelectedDate(toLocalYmd(new Date(initialNowIso)));
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
@@ -205,7 +207,6 @@ export function PhotoJournalView({
     e.preventDefault();
     if (!captured) return;
 
-    setSaveError(null);
     setSaving(true);
     let uploadedPath: string | null = null;
 
@@ -238,12 +239,12 @@ export function PhotoJournalView({
           now.getHours(),
           now.getMinutes(),
           now.getSeconds(),
-          now.getMilliseconds()
+          now.getMilliseconds(),
         );
         createdAtIso = chosen.toISOString();
       }
 
-      const res = await fetch("/api/logs", {
+      const res = await fetchWithSessionRetry("/api/logs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -265,7 +266,9 @@ export function PhotoJournalView({
         if (uploadedPath) {
           await supabase.storage.from("receipts").remove([uploadedPath]);
         } else {
-          const fallbackPath = extractReceiptStoragePath(publicUrlData.publicUrl);
+          const fallbackPath = extractReceiptStoragePath(
+            publicUrlData.publicUrl,
+          );
           if (fallbackPath) {
             await supabase.storage.from("receipts").remove([fallbackPath]);
           }
@@ -275,8 +278,9 @@ export function PhotoJournalView({
 
       handleDiscardCaptured();
       onCreated(json.data);
+      toast.success("Đã lưu ảnh mới!");
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
+      toast.error(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
     } finally {
       setSaving(false);
     }
@@ -285,7 +289,7 @@ export function PhotoJournalView({
   async function handleSaveCaption(photo: DailyLog) {
     setUpdatingCaption(true);
     try {
-      const res = await fetch(`/api/logs/${photo.id}`, {
+      const res = await fetchWithSessionRetry(`/api/logs/${photo.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -344,19 +348,21 @@ export function PhotoJournalView({
             </h3>
 
             <div className="grid grid-cols-7 gap-2 items-center">
-              {Array.from({ length: block.firstWeekdayOffset }).map((_, idx) => (
-                <div
-                  key={`empty-${block.key}-${idx}`}
-                  className="aspect-square"
-                  aria-hidden="true"
-                />
-              ))}
+              {Array.from({ length: block.firstWeekdayOffset }).map(
+                (_, idx) => (
+                  <div
+                    key={`empty-${block.key}-${idx}`}
+                    className="aspect-square"
+                    aria-hidden="true"
+                  />
+                ),
+              )}
 
               {Array.from({ length: block.daysInMonth }).map((_, idx) => {
                 const dayNum = idx + 1;
                 const ymd = `${block.year}-${String(block.month + 1).padStart(
                   2,
-                  "0"
+                  "0",
                 )}-${String(dayNum).padStart(2, "0")}`;
                 const photos = block.dayPhotos.get(ymd) ?? [];
                 const latestPhoto = photos[0];
@@ -496,15 +502,6 @@ export function PhotoJournalView({
               className="snap-input w-full h-12 px-4 rounded-2xl bg-white dark:bg-[#121215] text-base transition-colors"
             />
 
-            {saveError && (
-              <div
-                role="alert"
-                className="rounded-2xl bg-rose-500/10 border border-rose-500/30 px-4 py-3 text-xs text-rose-600 dark:text-rose-400"
-              >
-                {saveError}
-              </div>
-            )}
-
             <button
               type="submit"
               disabled={saving}
@@ -628,7 +625,9 @@ export function PhotoJournalView({
                         <input
                           type="text"
                           value={editingCaptionText}
-                          onChange={(e) => setEditingCaptionText(e.target.value)}
+                          onChange={(e) =>
+                            setEditingCaptionText(e.target.value)
+                          }
                           placeholder="Nhập caption..."
                           className="snap-input flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-zinc-950 text-base"
                         />

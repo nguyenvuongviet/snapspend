@@ -1,5 +1,5 @@
+import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   if (authError || !user) {
     return NextResponse.json(
       { error: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại." },
-      { status: 401 }
+      { status: 401 },
     );
   }
 
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   if (error) {
     return NextResponse.json(
       { error: `${error.code ?? "403"}: ${error.message}` },
-      { status: 403 }
+      { status: 403 },
     );
   }
 

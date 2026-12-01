@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
 import { Moon, Sun } from "lucide-react";
+import { useEffect } from "react";
 
 const STORAGE_KEY = "snapspend-theme";
 

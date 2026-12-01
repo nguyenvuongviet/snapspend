@@ -1,5 +1,6 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -8,7 +9,6 @@ import {
   type ReactNode,
   type TouchEvent,
 } from "react";
-import { Trash2 } from "lucide-react";
 
 interface SwipeableLogItemProps {
   isOpen: boolean;

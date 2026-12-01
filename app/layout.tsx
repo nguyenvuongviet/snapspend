@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -53,6 +54,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <div className="w-full max-w-120 min-h-dvh flex flex-col">
           {children}
         </div>
+        <Toaster
+          closeButton={false}
+          duration={2000}
+          position="top-center"
+          richColors
+          offset="calc(12px + env(safe-area-inset-top))"
+          toastOptions={{
+            className:
+              "!rounded-full !backdrop-blur-xl !shadow-lg !border !px-4 !py-2.5 !text-xs !font-semibold",
+          }}
+        />
       </body>
     </html>
   );

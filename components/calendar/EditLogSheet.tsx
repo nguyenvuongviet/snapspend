@@ -1,26 +1,34 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { EntryForm } from "@/components/composer/EntryForm";
+import type {
+  CategoryType,
+  DailyLog,
+  UserCategoryRow,
+} from "@/types/snapspend";
 import { X } from "lucide-react";
-import type { DailyLog } from "@/types/snapspend";
-import { EntryForm } from "@/components/EntryForm";
+import { useEffect, useRef } from "react";
 
 interface EditLogSheetProps {
   userId: string;
   log: DailyLog | null;
+  categories: UserCategoryRow[];
   initialNowIso: string;
   latestPhotoUrl?: string | null;
   onClose: () => void;
   onUpdated: (log: DailyLog) => void;
+  onOpenCategoryManager?: (type: CategoryType) => void;
 }
 
 export function EditLogSheet({
   userId,
   log,
+  categories,
   initialNowIso,
   latestPhotoUrl = null,
   onClose,
   onUpdated,
+  onOpenCategoryManager,
 }: EditLogSheetProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -72,9 +80,11 @@ export function EditLogSheet({
           {log && (
             <EntryForm
               userId={userId}
+              categories={categories}
               initialNowIso={initialNowIso}
               latestPhotoUrl={latestPhotoUrl}
               editingLog={log}
+              onOpenCategoryManager={onOpenCategoryManager}
               onSaved={(updated) => {
                 onUpdated(updated);
                 onClose();

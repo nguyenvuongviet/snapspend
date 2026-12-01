@@ -1,20 +1,24 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { SwipeableLogItem } from "@/components/calendar/SwipeableLogItem";
+import { getCategoryMeta } from "@/constants/categories";
 import {
   formatCompactVND,
   formatDateWithWeekday,
   formatVND,
-  getCategoryMeta,
-  resolveLogType,
   toLocalYmd,
+} from "@/lib/format";
+import {
+  resolveLogType,
   type DailyLog,
+  type UserCategoryRow,
 } from "@/types/snapspend";
-import { SwipeableLogItem } from "@/components/SwipeableLogItem";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 
 interface CalendarLedgerViewProps {
   logs: DailyLog[];
+  categories?: UserCategoryRow[];
   initialNowIso: string;
   onRequestDelete: (log: DailyLog) => void;
   onEdit: (log: DailyLog) => void;
@@ -33,6 +37,7 @@ interface DayAggregate {
 
 export function CalendarLedgerView({
   logs,
+  categories,
   initialNowIso,
   onRequestDelete,
   onEdit,
@@ -338,7 +343,7 @@ export function CalendarLedgerView({
 
                 <div className="divide-y divide-slate-100 dark:divide-zinc-800/70">
                   {group.items.map((log) => {
-                    const meta = getCategoryMeta(log.category);
+                    const meta = getCategoryMeta(log.category, categories);
                     const Icon = meta.icon;
                     const isIncome = resolveLogType(log) === "income";
 

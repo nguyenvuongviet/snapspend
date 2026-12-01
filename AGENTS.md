@@ -26,11 +26,16 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - **Header gọn nhẹ (không logo, không nút Đăng xuất):** Bên trái hiển thị tiêu đề tab hiện tại sắc nét (`text-xl font-bold`, gồm `Nhập mới`, `Lịch thu chi`, `Báo cáo`, `Nhật ký ảnh`); bên phải đặt nút icon tròn `ThemeToggle` (Mặt trăng / Mặt trời).
 - **Bottom Navigation Bar cố định 4 tab:** `Nhập mới` | `Lịch` | `Báo cáo` | `Ảnh`.
-- **Tab 1 — `Nhập mới` (`components/EntryForm.tsx`):**
+- **Cấu trúc thư mục chuẩn:**
+  - `components/layout/` (`SnapSpendApp.tsx`, `ThemeToggle.tsx`), `components/composer/` (`EntryForm.tsx`, `CalculatorKeypad.tsx`, `CategoryManagerModal.tsx`), `components/calendar/` (`CalendarLedgerView.tsx`, `SwipeableLogItem.tsx`, `EditLogSheet.tsx`), `components/reports/` (`ReportView.tsx`), `components/photos/` (`PhotoJournalView.tsx`, `LocketCameraModal.tsx`).
+  - `constants/categories.ts` (28 icon, 10 màu iOS, seed 11 chi + 5 thu mặc định), `lib/format.ts`, `lib/calculator.ts`, `lib/supabase/` (`auth.ts`, `client.ts`, `server.ts`), `types/snapspend.ts`.
+  - Chi tiết kiến trúc xem tại `ARCHITECTURE_REPORT.md`.
+- **Tab 1 — `Nhập mới` (`components/composer/EntryForm.tsx`):**
   - Segmented pill căn giữa `[Tiền chi | Tiền thu]`.
   - Thanh chọn Ngày (`< DD/MM/YYYY (Thứ) >` + date-picker), ô Ghi chú kèm nút tròn Camera (`w-12 h-12`) mở `LocketCameraModal` toàn màn hình.
   - Khung Số tiền `readOnly` / `inputMode="none"` mở `CalculatorKeypad` lưới 5×4 (`7–9`, `÷`, `AC` | `4–6`, `×`, `Del` | `1–3`, `-`, `OK` `row-span-2` | `0`, `00` `col-span-2`, `+`), bấm `OK` tự tính kết quả và đóng bàn phím (không dùng `eval()`), dùng song song với dải cộng nhanh `+10k` → `+500k`.
-  - Lưới danh mục 3 cột cố định chiều cao 4 hàng (`min-h-[224px]`), trạng thái đang chọn chỉ dùng đường viền `border-[1.5px] border-blue-600 dark:border-blue-500` (không tô nền).
+  - Lưới danh mục 3×4 khóa cứng chiều cao (`h-[268px]`, cuộn dọc bên trong nếu > 12 mục, chèn ô giữ chỗ tàng hình nếu < 12 mục), không có tiêu đề phía trên; ô cuối cùng là thẻ **`Tùy chỉnh >`** mở `CategoryManagerModal` phong cách iOS Settings Grouped List (thêm/sửa/xóa/sắp xếp thứ tự, 28 icon `lucide-react`, 10 màu iOS); trạng thái đang chọn dùng viền `border-[1.5px] border-blue-600 dark:border-blue-500` (không tô nền).
+  - Thông báo trạng thái dùng `sonner` (`<Toaster position="top-center" duration={2000} richColors />` dạng viên thuốc kính mờ dưới tai thỏ trong `app/layout.tsx`, Zero Layout Shift — không dùng banner inline).
   - Nút hành động chính `Nhập khoản chi` / `Nhập khoản thu` ghim cố định phía trên Bottom Bar.
 - **Tab 2 — `Lịch` (`components/CalendarLedgerView.tsx`):**
   - Lưới lịch 7 cột (`T2`–`CN`), `T7` xanh dương, `CN` đỏ, `touch-manipulation`.
@@ -49,5 +54,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Route Handlers: `POST /api/logs` (`app/api/logs/route.ts`) và `PATCH /api/logs/[id]` (`app/api/logs/[id]/route.ts`).
 - **Biến môi trường:** `NEXT_PUBLIC_SUPABASE_URL` và `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 - **Xác thực ẩn danh theo thiết bị (Client-side Singleton Anonymous Auth):** Chỉ khởi tạo phiên ẩn danh phía Client trong `SnapSpendApp` thông qua biến promise khóa cấp module (`let authInitPromise: Promise<User | null> | null = null`) để tránh tạo trùng user khi React Strict Mode mount 2 lần (kiểm tra `getSession()` trước, chỉ gọi `signInAnonymously()` đúng 1 lần khi chưa có phiên; tuyệt đối không gọi ở Server Component/Proxy). Cấu hình cookie `path: '/'`, `maxAge: 60 * 60 * 24 * 365`, `sameSite: 'lax'`, và `secure` theo giao thức thực tế (`window.location.protocol === 'https:'` ở client, `request.nextUrl.protocol === 'https:'` / `x-forwarded-proto === 'https'` ở server/proxy) để hoạt động mượt trên cả HTTP LAN lẫn HTTPS.
+- **Database Migrations (Supabase CLI):** Quản lý schema qua `supabase/migrations/` (`npx supabase migration new <name>`, `npx supabase db push`).
 - **Bảng `daily_logs`:** `id` (uuid), `user_id` (uuid), `type` (`'expense' | 'income' | 'moment'`), `amount` (numeric, nullable), `category` (text, default `'Khoảnh khắc'`), `note` (text, nullable), `image_url` (text, nullable), `created_at` (timestamptz).
+- **Bảng `user_categories`:** `id` (uuid), `user_id` (uuid), `type` (`'expense' | 'income'`), `name` (text), `icon` (text), `color` (text), `sort_order` (int), `created_at` (timestamptz); tự động khởi tạo 12 danh mục chi + 6 danh mục thu mặc định (có khóa chống chạy trùng khi Strict Mode mount 2 lần) nếu user chưa có dữ liệu.
 - **Storage Bucket `receipts`:** Public bucket, đường dẫn `{user_id}/{timestamp}-{random}.webp`, bắt buộc nén bằng `browser-image-compression` (`maxSizeMB: 0.15`, `maxWidthOrHeight: 1200`, `fileType: 'image/webp'`).

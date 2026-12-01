@@ -1,7 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { User } from "@supabase/supabase-js";
+import { CalendarLedgerView } from "@/components/calendar/CalendarLedgerView";
+import { EditLogSheet } from "@/components/calendar/EditLogSheet";
+import { CategoryManagerModal } from "@/components/composer/CategoryManagerModal";
+import { EntryForm } from "@/components/composer/EntryForm";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { PhotoJournalView } from "@/components/photos/PhotoJournalView";
+import { ReportView } from "@/components/reports/ReportView";
+import { extractReceiptStoragePath } from "@/lib/format";
+import {
+  ensureAnonymousUser,
+  loadOrSeedUserCategories,
+} from "@/lib/supabase/auth";
+import { createClient } from "@/lib/supabase/client";
+import type {
+  CategoryType,
+  DailyLog,
+  UserCategoryRow,
+} from "@/types/snapspend";
 import {
   CalendarDays,
   Camera,
@@ -10,54 +26,12 @@ import {
   PlusCircle,
   X,
 } from "lucide-react";
-import { createClient } from "@/utils/supabase/client";
-import {
-  extractReceiptStoragePath,
-  type DailyLog,
-} from "@/types/snapspend";
-import { EntryForm } from "@/components/EntryForm";
-import { EditLogSheet } from "@/components/EditLogSheet";
-import { CalendarLedgerView } from "@/components/CalendarLedgerView";
-import { ReportView } from "@/components/ReportView";
-import { PhotoJournalView } from "@/components/PhotoJournalView";
-import { ThemeToggle } from "@/components/ThemeToggle";
-
-// Module-level singleton lock prevents duplicate signInAnonymously() calls
-// during React Strict Mode double-mounts or concurrent renders.
-let authInitPromise: Promise<User | null> | null = null;
-
-async function ensureAnonymousUser(): Promise<User | null> {
-  if (authInitPromise) {
-    return authInitPromise;
-  }
-
-  authInitPromise = (async () => {
-    const supabase = createClient();
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (session?.user) {
-      return session.user;
-    }
-
-    const { data, error } = await supabase.auth.signInAnonymously();
-    if (error || !data.user) {
-      authInitPromise = null;
-      throw new Error(
-        error?.message ||
-          "Không thể khởi tạo phiên thiết bị. Hãy kiểm tra Anonymous Sign-In trong Supabase."
-      );
-    }
-
-    return data.user;
-  })();
-
-  return authInitPromise;
-}
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
 interface SnapSpendAppProps {
   initialLogs: DailyLog[];
+  initialCategories?: UserCategoryRow[];
   initialUserId: string | null;
   initialNowIso: string;
 }
@@ -73,20 +47,23 @@ const TAB_TITLES: Record<ActiveTab, string> = {
 
 export function SnapSpendApp({
   initialLogs,
+  initialCategories = [],
   initialUserId,
   initialNowIso,
 }: SnapSpendAppProps) {
   const [userId, setUserId] = useState<string | null>(initialUserId);
   const [authError, setAuthError] = useState<string | null>(null);
   const [logs, setLogs] = useState<DailyLog[]>(initialLogs);
+  const [categories, setCategories] =
+    useState<UserCategoryRow[]>(initialCategories);
+  const [categoryManagerType, setCategoryManagerType] =
+    useState<CategoryType | null>(null);
   const [tab, setTab] = useState<ActiveTab>("entry");
   const [quickAddDateYmd, setQuickAddDateYmd] = useState<string | null>(null);
   const [editingLog, setEditingLog] = useState<DailyLog | null>(null);
-  const [savedToast, setSavedToast] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<DailyLog | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const deleteDialogRef = useRef<HTMLDialogElement | null>(null);
   const quickAddDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -138,7 +115,7 @@ export function SnapSpendApp({
           setAuthError(
             err instanceof Error
               ? err.message
-              : "Không thể kết nối máy chủ Supabase."
+              : "Không thể kết nối máy chủ Supabase.",
           );
         }
       }
@@ -150,16 +127,29 @@ export function SnapSpendApp({
     };
   }, [userId]);
 
+  // Load or seed default user_categories once userId is available
+  useEffect(() => {
+    if (!userId || categories.length > 0) return;
+    let cancelled = false;
+    void loadOrSeedUserCategories(userId).then((loaded) => {
+      if (!cancelled && loaded.length > 0) {
+        setCategories(loaded);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, categories.length]);
+
   const latestPhotoUrl = useMemo(
     () => logs.find((l) => Boolean(l.image_url))?.image_url ?? null,
-    [logs]
+    [logs],
   );
 
   useEffect(() => {
     const dialog = deleteDialogRef.current;
     if (!dialog) return;
     if (deleteTarget) {
-      setDeleteError(null);
       if (!dialog.open) {
         dialog.showModal();
       }
@@ -180,18 +170,12 @@ export function SnapSpendApp({
     }
   }, [quickAddDateYmd]);
 
-  useEffect(() => {
-    if (!savedToast) return;
-    const timer = setTimeout(() => setSavedToast(null), 2200);
-    return () => clearTimeout(timer);
-  }, [savedToast]);
-
   function handleCreated(newLog: DailyLog) {
     setLogs((prev) =>
       [newLog, ...prev].sort(
         (a, b) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      )
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      ),
     );
   }
 
@@ -201,15 +185,14 @@ export function SnapSpendApp({
         .map((item) => (item.id === updatedLog.id ? updatedLog : item))
         .sort(
           (a, b) =>
-            new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        )
+            new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+        ),
     );
   }
 
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
-    setDeleteError(null);
 
     try {
       const supabase = createClient();
@@ -233,8 +216,9 @@ export function SnapSpendApp({
       const deletedId = deleteTarget.id;
       setDeleteTarget(null);
       setLogs((prev) => prev.filter((item) => item.id !== deletedId));
+      toast.success("Đã xóa giao dịch.");
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
+      toast.error(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
     } finally {
       setDeleting(false);
     }
@@ -285,26 +269,18 @@ export function SnapSpendApp({
         </div>
       </header>
 
-      {/* Brief Save Confirmation Toast */}
-      {savedToast && (
-        <div
-          role="status"
-          className="mx-4 mb-2 px-3.5 py-2 rounded-2xl bg-blue-600 text-white text-xs font-semibold text-center shadow-md"
-        >
-          {savedToast}
-        </div>
-      )}
-
       {/* Main Tab Content */}
       <main className="flex-1 px-4 pb-24">
         {tab === "entry" && (
           <EntryForm
             userId={userId}
+            categories={categories}
             initialNowIso={initialNowIso}
             latestPhotoUrl={latestPhotoUrl}
+            onOpenCategoryManager={(t) => setCategoryManagerType(t)}
             onSaved={(newLog) => {
               handleCreated(newLog);
-              setSavedToast("Đã lưu giao dịch mới!");
+              toast.success("Đã lưu giao dịch mới!");
             }}
           />
         )}
@@ -312,6 +288,7 @@ export function SnapSpendApp({
         {tab === "calendar" && (
           <CalendarLedgerView
             logs={logs}
+            categories={categories}
             initialNowIso={initialNowIso}
             onRequestDelete={(log) => setDeleteTarget(log)}
             onEdit={(log) => setEditingLog(log)}
@@ -322,6 +299,7 @@ export function SnapSpendApp({
         {tab === "report" && (
           <ReportView
             logs={logs}
+            categories={categories}
             initialNowIso={initialNowIso}
             onEdit={(log) => setEditingLog(log)}
           />
@@ -358,10 +336,12 @@ export function SnapSpendApp({
             {quickAddDateYmd && (
               <EntryForm
                 userId={userId}
+                categories={categories}
                 initialNowIso={initialNowIso}
                 initialDateYmd={quickAddDateYmd}
                 latestPhotoUrl={latestPhotoUrl}
                 inSheet
+                onOpenCategoryManager={(t) => setCategoryManagerType(t)}
                 headerLeft={
                   <button
                     type="button"
@@ -375,6 +355,7 @@ export function SnapSpendApp({
                 onSaved={(newLog) => {
                   handleCreated(newLog);
                   setQuickAddDateYmd(null);
+                  toast.success("Đã lưu giao dịch mới!");
                 }}
               />
             )}
@@ -386,10 +367,25 @@ export function SnapSpendApp({
       <EditLogSheet
         userId={userId}
         log={editingLog}
+        categories={categories}
         initialNowIso={initialNowIso}
         latestPhotoUrl={latestPhotoUrl}
+        onOpenCategoryManager={(t) => setCategoryManagerType(t)}
         onClose={() => setEditingLog(null)}
-        onUpdated={handleUpdated}
+        onUpdated={(updated) => {
+          handleUpdated(updated);
+          toast.success("Đã cập nhật giao dịch!");
+        }}
+      />
+
+      {/* Category Manager Modal */}
+      <CategoryManagerModal
+        open={categoryManagerType !== null}
+        userId={userId}
+        initialType={categoryManagerType ?? "expense"}
+        categories={categories}
+        onClose={() => setCategoryManagerType(null)}
+        onCategoriesChange={setCategories}
       />
 
       {/* Shared Delete Confirmation Bottom Sheet Modal */}
@@ -425,15 +421,6 @@ export function SnapSpendApp({
               : ""}{" "}
             sẽ bị xóa vĩnh viễn và không thể khôi phục.
           </p>
-
-          {deleteError && (
-            <div
-              role="alert"
-              className="mt-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-600 dark:text-rose-400"
-            >
-              {deleteError}
-            </div>
-          )}
 
           <div className="grid grid-cols-2 gap-2.5 mt-5 pb-3">
             <button

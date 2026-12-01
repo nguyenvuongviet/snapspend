@@ -1,6 +1,6 @@
 "use client";
 
-import { isOperator, type CalcOperator } from "@/utils/calculator";
+import { isOperator, type CalcOperator } from "@/lib/calculator";
 
 interface CalculatorKeypadProps {
   open: boolean;
@@ -81,16 +81,32 @@ export function CalculatorKeypad({
 
         <div className="grid grid-cols-5 grid-rows-4 gap-2 pb-2">
           {/* Row 1: 7 | 8 | 9 | ÷ | AC */}
-          <button type="button" onClick={() => appendDigit("7")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("7")}
+            className={numBtnClass}
+          >
             7
           </button>
-          <button type="button" onClick={() => appendDigit("8")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("8")}
+            className={numBtnClass}
+          >
             8
           </button>
-          <button type="button" onClick={() => appendDigit("9")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("9")}
+            className={numBtnClass}
+          >
             9
           </button>
-          <button type="button" onClick={() => appendOperator("÷")} className={opBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendOperator("÷")}
+            className={opBtnClass}
+          >
             ÷
           </button>
           <button
@@ -102,16 +118,32 @@ export function CalculatorKeypad({
           </button>
 
           {/* Row 2: 4 | 5 | 6 | × | Del */}
-          <button type="button" onClick={() => appendDigit("4")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("4")}
+            className={numBtnClass}
+          >
             4
           </button>
-          <button type="button" onClick={() => appendDigit("5")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("5")}
+            className={numBtnClass}
+          >
             5
           </button>
-          <button type="button" onClick={() => appendDigit("6")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("6")}
+            className={numBtnClass}
+          >
             6
           </button>
-          <button type="button" onClick={() => appendOperator("×")} className={opBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendOperator("×")}
+            className={opBtnClass}
+          >
             ×
           </button>
           <button
@@ -124,16 +156,32 @@ export function CalculatorKeypad({
           </button>
 
           {/* Row 3: 1 | 2 | 3 | - | OK (row-span-2) */}
-          <button type="button" onClick={() => appendDigit("1")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("1")}
+            className={numBtnClass}
+          >
             1
           </button>
-          <button type="button" onClick={() => appendDigit("2")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("2")}
+            className={numBtnClass}
+          >
             2
           </button>
-          <button type="button" onClick={() => appendDigit("3")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("3")}
+            className={numBtnClass}
+          >
             3
           </button>
-          <button type="button" onClick={() => appendOperator("-")} className={opBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendOperator("-")}
+            className={opBtnClass}
+          >
             -
           </button>
           <button
@@ -145,7 +193,11 @@ export function CalculatorKeypad({
           </button>
 
           {/* Row 4: 0 | 00 (col-span-2) | + | (OK continues) */}
-          <button type="button" onClick={() => appendDigit("0")} className={numBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendDigit("0")}
+            className={numBtnClass}
+          >
             0
           </button>
           <button
@@ -155,7 +207,11 @@ export function CalculatorKeypad({
           >
             00
           </button>
-          <button type="button" onClick={() => appendOperator("+")} className={opBtnClass}>
+          <button
+            type="button"
+            onClick={() => appendOperator("+")}
+            className={opBtnClass}
+          >
             +
           </button>
         </div>

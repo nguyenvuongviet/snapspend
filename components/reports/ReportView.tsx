@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, PieChart, X } from "lucide-react";
+import { getCategoryMeta } from "@/constants/categories";
+import { formatVND } from "@/lib/format";
 import {
-  formatVND,
-  getCategoryMeta,
   resolveLogType,
   type DailyLog,
+  type UserCategoryRow,
 } from "@/types/snapspend";
+import { ChevronLeft, ChevronRight, PieChart, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 interface ReportViewProps {
   logs: DailyLog[];
+  categories?: UserCategoryRow[];
   initialNowIso: string;
   onEdit: (log: DailyLog) => void;
 }
@@ -34,14 +36,21 @@ function formatShortDate(iso: string): string {
   return `${dd}/${mm}/${yyyy}`;
 }
 
-export function ReportView({ logs, initialNowIso, onEdit }: ReportViewProps) {
+export function ReportView({
+  logs,
+  categories,
+  initialNowIso,
+  onEdit,
+}: ReportViewProps) {
   const initialDate = new Date(initialNowIso);
 
   const [periodMode, setPeriodMode] = useState<PeriodMode>("monthly");
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
   const [chartTab, setChartTab] = useState<ChartTab>("expense");
-  const [drilldownCategory, setDrilldownCategory] = useState<string | null>(null);
+  const [drilldownCategory, setDrilldownCategory] = useState<string | null>(
+    null,
+  );
 
   const drilldownDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -65,63 +74,65 @@ export function ReportView({ logs, initialNowIso, onEdit }: ReportViewProps) {
   const periodSubLabel =
     periodMode === "monthly"
       ? `(01/${String(viewMonth + 1).padStart(2, "0")} – ${String(
-          daysInMonth
+          daysInMonth,
         ).padStart(2, "0")}/${String(viewMonth + 1).padStart(2, "0")})`
       : `(01/01 – 31/12)`;
 
-  const { periodExpense, periodIncome, expenseGroups, incomeGroups } = useMemo(() => {
-    let totalOut = 0;
-    let totalIn = 0;
-    const outMap = new Map<string, { amount: number; items: DailyLog[] }>();
-    const inMap = new Map<string, { amount: number; items: DailyLog[] }>();
+  const { periodExpense, periodIncome, expenseGroups, incomeGroups } =
+    useMemo(() => {
+      let totalOut = 0;
+      let totalIn = 0;
+      const outMap = new Map<string, { amount: number; items: DailyLog[] }>();
+      const inMap = new Map<string, { amount: number; items: DailyLog[] }>();
 
-    for (const log of logs) {
-      const type = resolveLogType(log);
-      if (type === "moment") continue;
+      for (const log of logs) {
+        const type = resolveLogType(log);
+        if (type === "moment") continue;
 
-      const amount = log.amount !== null ? Number(log.amount) : 0;
-      if (amount <= 0) continue;
+        const amount = log.amount !== null ? Number(log.amount) : 0;
+        if (amount <= 0) continue;
 
-      const d = new Date(log.created_at);
-      if (d.getFullYear() !== viewYear) continue;
-      if (periodMode === "monthly" && d.getMonth() !== viewMonth) continue;
+        const d = new Date(log.created_at);
+        if (d.getFullYear() !== viewYear) continue;
+        if (periodMode === "monthly" && d.getMonth() !== viewMonth) continue;
 
-      if (type === "income") {
-        totalIn += amount;
-        const entry = inMap.get(log.category) ?? { amount: 0, items: [] };
-        entry.amount += amount;
-        entry.items.push(log);
-        inMap.set(log.category, entry);
-      } else {
-        totalOut += amount;
-        const entry = outMap.get(log.category) ?? { amount: 0, items: [] };
-        entry.amount += amount;
-        entry.items.push(log);
-        outMap.set(log.category, entry);
+        if (type === "income") {
+          totalIn += amount;
+          const entry = inMap.get(log.category) ?? { amount: 0, items: [] };
+          entry.amount += amount;
+          entry.items.push(log);
+          inMap.set(log.category, entry);
+        } else {
+          totalOut += amount;
+          const entry = outMap.get(log.category) ?? { amount: 0, items: [] };
+          entry.amount += amount;
+          entry.items.push(log);
+          outMap.set(log.category, entry);
+        }
       }
-    }
 
-    const toBreakdown = (
-      map: Map<string, { amount: number; items: DailyLog[] }>,
-      total: number
-    ): CategoryBreakdown[] =>
-      Array.from(map.entries())
-        .sort((a, b) => b[1].amount - a[1].amount)
-        .map(([category, data]) => ({
-          category,
-          amount: data.amount,
-          percentText: total > 0 ? ((data.amount / total) * 100).toFixed(1) : "0.0",
-          hexColor: getCategoryMeta(category).hexColor,
-          items: data.items,
-        }));
+      const toBreakdown = (
+        map: Map<string, { amount: number; items: DailyLog[] }>,
+        total: number,
+      ): CategoryBreakdown[] =>
+        Array.from(map.entries())
+          .sort((a, b) => b[1].amount - a[1].amount)
+          .map(([category, data]) => ({
+            category,
+            amount: data.amount,
+            percentText:
+              total > 0 ? ((data.amount / total) * 100).toFixed(1) : "0.0",
+            hexColor: getCategoryMeta(category, categories).hexColor,
+            items: data.items,
+          }));
 
-    return {
-      periodExpense: totalOut,
-      periodIncome: totalIn,
-      expenseGroups: toBreakdown(outMap, totalOut),
-      incomeGroups: toBreakdown(inMap, totalIn),
-    };
-  }, [logs, periodMode, viewYear, viewMonth]);
+      return {
+        periodExpense: totalOut,
+        periodIncome: totalIn,
+        expenseGroups: toBreakdown(outMap, totalOut),
+        incomeGroups: toBreakdown(inMap, totalIn),
+      };
+    }, [logs, periodMode, viewYear, viewMonth]);
 
   const netBalance = periodIncome - periodExpense;
   const activeGroups = chartTab === "expense" ? expenseGroups : incomeGroups;
@@ -246,7 +257,9 @@ export function ReportView({ logs, initialNowIso, onEdit }: ReportViewProps) {
                 : "text-rose-600 dark:text-rose-400"
             }`}
           >
-            {netBalance > 0 ? `+${formatVND(netBalance)}` : formatVND(netBalance)}
+            {netBalance > 0
+              ? `+${formatVND(netBalance)}`
+              : formatVND(netBalance)}
           </span>
         </div>
       </div>
@@ -282,7 +295,8 @@ export function ReportView({ logs, initialNowIso, onEdit }: ReportViewProps) {
           <div className="py-10 px-4 text-center">
             <PieChart className="w-8 h-8 text-slate-300 dark:text-zinc-700 mx-auto mb-2" />
             <p className="text-xs text-slate-500 dark:text-zinc-400">
-              Chưa có dữ liệu {chartTab === "expense" ? "chi tiêu" : "thu nhập"} trong kỳ này.
+              Chưa có dữ liệu {chartTab === "expense" ? "chi tiêu" : "thu nhập"}{" "}
+              trong kỳ này.
             </p>
           </div>
         ) : (
@@ -313,7 +327,7 @@ export function ReportView({ logs, initialNowIso, onEdit }: ReportViewProps) {
             {/* Category Breakdown List */}
             <div className="divide-y divide-slate-100 dark:divide-zinc-800/70 border-t border-slate-200 dark:border-zinc-800">
               {activeGroups.map((group) => {
-                const meta = getCategoryMeta(group.category);
+                const meta = getCategoryMeta(group.category, categories);
                 const Icon = meta.icon;
                 return (
                   <button

@@ -2,7 +2,9 @@ import { createBrowserClient } from "@supabase/ssr";
 
 export function createClient() {
   const isHttps =
-    typeof window !== "undefined" ? window.location.protocol === "https:" : false;
+    typeof window !== "undefined"
+      ? window.location.protocol === "https:"
+      : false;
 
   return createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -14,6 +16,6 @@ export function createClient() {
         sameSite: "lax",
         secure: isHttps,
       },
-    }
+    },
   );
 }

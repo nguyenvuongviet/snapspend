@@ -23,7 +23,7 @@ export async function createClient() {
                 maxAge: 60 * 60 * 24 * 365,
                 sameSite: "lax",
                 secure: isHttps,
-              })
+              }),
             );
           } catch {
             // The `setAll` method was called from a Server Component.
@@ -31,6 +31,6 @@ export async function createClient() {
           }
         },
       },
-    }
+    },
   );
 }

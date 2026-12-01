@@ -82,9 +82,7 @@ export function evaluateExpression(rawExpr: string): number | null {
 export function formatExpressionDisplay(rawExpr: string): string {
   if (!rawExpr) return "";
   return rawExpr
-    .replace(/\d+/g, (digits) =>
-      digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
-    )
+    .replace(/\d+/g, (digits) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, "."))
     .replace(/([+\-×÷])/g, " $1 ")
     .replace(/\s+/g, " ")
     .trim();

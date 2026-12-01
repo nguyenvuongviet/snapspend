@@ -1,54 +1,66 @@
 "use client";
 
+import { CalculatorKeypad } from "@/components/composer/CalculatorKeypad";
 import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+  LocketCameraModal,
+  type CapturedWebPResult,
+} from "@/components/photos/LocketCameraModal";
+import {
+  EXPENSE_CATEGORY_LIST,
+  INCOME_CATEGORY_LIST,
+  userCategoryToMeta,
+} from "@/constants/categories";
+import {
+  evaluateExpression,
+  formatExpressionDisplay,
+  hasOperator,
+} from "@/lib/calculator";
+import {
+  extractReceiptStoragePath,
+  formatAmountInput,
+  formatDateWithWeekday,
+  parseAmountInput,
+  parseLocalYmd,
+  toLocalYmd,
+} from "@/lib/format";
+import { fetchWithSessionRetry } from "@/lib/supabase/auth";
+import { createClient } from "@/lib/supabase/client";
+import {
+  resolveLogType,
+  type DailyLog,
+  type UserCategoryRow,
+} from "@/types/snapspend";
 import {
   Calendar,
   Camera,
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Plus,
   X,
 } from "lucide-react";
-import { createClient } from "@/utils/supabase/client";
 import {
-  EXPENSE_CATEGORY_LIST,
-  INCOME_CATEGORY_LIST,
-  extractReceiptStoragePath,
-  formatAmountInput,
-  formatDateWithWeekday,
-  parseAmountInput,
-  parseLocalYmd,
-  resolveLogType,
-  toLocalYmd,
-  type DailyLog,
-} from "@/types/snapspend";
-import {
-  LocketCameraModal,
-  type CapturedWebPResult,
-} from "@/components/LocketCameraModal";
-import { CalculatorKeypad } from "@/components/CalculatorKeypad";
-import {
-  evaluateExpression,
-  formatExpressionDisplay,
-  hasOperator,
-} from "@/utils/calculator";
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
 
 export type MoneyEntryType = "expense" | "income";
 
 interface EntryFormProps {
   userId: string;
+  categories?: UserCategoryRow[];
   initialNowIso: string;
   initialDateYmd?: string;
   latestPhotoUrl?: string | null;
   editingLog?: DailyLog | null;
   inSheet?: boolean;
   headerLeft?: ReactNode;
+  onOpenCategoryManager?: (type: MoneyEntryType) => void;
   onSaved: (log: DailyLog, isEdit: boolean) => void;
 }
 
@@ -68,16 +80,36 @@ const ICE_BLUE_TINT =
 
 export function EntryForm({
   userId,
+  categories,
   initialNowIso,
   initialDateYmd,
   latestPhotoUrl = null,
   editingLog = null,
   inSheet = false,
   headerLeft,
+  onOpenCategoryManager,
   onSaved,
 }: EntryFormProps) {
   const dateInputRef = useRef<HTMLInputElement | null>(null);
   const zoomDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  const expenseCategoryList = useMemo(() => {
+    const custom = categories
+      ?.filter((c) => c.type === "expense")
+      .sort((a, b) => a.sort_order - b.sort_order);
+    return custom && custom.length > 0
+      ? custom.map(userCategoryToMeta)
+      : EXPENSE_CATEGORY_LIST;
+  }, [categories]);
+
+  const incomeCategoryList = useMemo(() => {
+    const custom = categories
+      ?.filter((c) => c.type === "income")
+      .sort((a, b) => a.sort_order - b.sort_order);
+    return custom && custom.length > 0
+      ? custom.map(userCategoryToMeta)
+      : INCOME_CATEGORY_LIST;
+  }, [categories]);
 
   const [entryType, setEntryType] = useState<MoneyEntryType>("expense");
   const [selectedDate, setSelectedDate] = useState<string>(
@@ -86,9 +118,7 @@ export function EntryForm({
   const [amountText, setAmountText] = useState("");
   const [expression, setExpression] = useState("");
   const [keypadOpen, setKeypadOpen] = useState(false);
-  const [category, setCategory] = useState<string>(
-    EXPENSE_CATEGORY_LIST[0].name,
-  );
+  const [category, setCategory] = useState<string>(expenseCategoryList[0].name);
   const [note, setNote] = useState("");
 
   const [compressedFile, setCompressedFile] = useState<File | null>(null);
@@ -98,13 +128,11 @@ export function EntryForm({
   const [zoomOpen, setZoomOpen] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const isEditMode = Boolean(editingLog);
   const isInlineSubmit = isEditMode || inSheet;
 
   useEffect(() => {
-    setError(null);
     setCompressedFile(null);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -125,7 +153,7 @@ export function EntryForm({
       setAmountText(initialAmount ? formatAmountInput(initialAmount) : "");
       setKeypadOpen(false);
       const validList =
-        tabType === "income" ? INCOME_CATEGORY_LIST : EXPENSE_CATEGORY_LIST;
+        tabType === "income" ? incomeCategoryList : expenseCategoryList;
       const hasValidCat = validList.some((c) => c.name === editingLog.category);
       setCategory(hasValidCat ? editingLog.category : validList[0].name);
       setNote(editingLog.note ?? "");
@@ -136,11 +164,17 @@ export function EntryForm({
       setExpression("");
       setAmountText("");
       setKeypadOpen(false);
-      setCategory(EXPENSE_CATEGORY_LIST[0].name);
+      setCategory(expenseCategoryList[0].name);
       setNote("");
       setExistingImageUrl(null);
     }
-  }, [editingLog, initialNowIso, initialDateYmd]);
+  }, [
+    editingLog,
+    initialNowIso,
+    initialDateYmd,
+    expenseCategoryList,
+    incomeCategoryList,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -160,11 +194,10 @@ export function EntryForm({
 
   function handleEntryTypeChange(nextType: MoneyEntryType) {
     setEntryType(nextType);
-    setError(null);
     setCategory(
       nextType === "income"
-        ? INCOME_CATEGORY_LIST[0].name
-        : EXPENSE_CATEGORY_LIST[0].name,
+        ? incomeCategoryList[0].name
+        : expenseCategoryList[0].name,
     );
   }
 
@@ -202,7 +235,7 @@ export function EntryForm({
     if (expression) {
       const evaluated = evaluateExpression(expression);
       if (evaluated === null) {
-        setError("Không thể chia cho 0.");
+        toast.error("Không thể chia cho 0.");
         setKeypadOpen(false);
         return;
       }
@@ -259,11 +292,10 @@ export function EntryForm({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError(null);
 
     const evaluated = expression ? evaluateExpression(expression) : null;
     if (expression && evaluated === null) {
-      setError("Biểu thức không hợp lệ (không thể chia cho 0).");
+      toast.error("Biểu thức không hợp lệ (không thể chia cho 0).");
       return;
     }
 
@@ -272,7 +304,7 @@ export function EntryForm({
         ? evaluated
         : parseAmountInput(amountText);
     if (parsedAmount === null || parsedAmount <= 0) {
-      setError("Vui lòng nhập số tiền hợp lệ.");
+      toast.error("Vui lòng nhập số tiền hợp lệ.");
       return;
     }
 
@@ -317,7 +349,7 @@ export function EntryForm({
       const endpoint = editingLog ? `/api/logs/${editingLog.id}` : "/api/logs";
       const method = editingLog ? "PATCH" : "POST";
 
-      const res = await fetch(endpoint, {
+      const res = await fetchWithSessionRetry(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -352,14 +384,14 @@ export function EntryForm({
       }
       onSaved(json.data, isEditMode);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
+      toast.error(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
     } finally {
       setSubmitting(false);
     }
   }
 
   const activeCategoryList =
-    entryType === "income" ? INCOME_CATEGORY_LIST : EXPENSE_CATEGORY_LIST;
+    entryType === "income" ? incomeCategoryList : expenseCategoryList;
   const activePreviewUrl = previewUrl ?? existingImageUrl;
 
   const segmentedPill = (
@@ -578,49 +610,67 @@ export function EntryForm({
           </div>
         </div>
 
-        {/* 3-Column x 4-Row Category Grid (locked 12 slots so Tiền chi / Tiền thu never shifts height) */}
-        <div className="grid grid-cols-3 grid-rows-4 gap-1.5">
-          {activeCategoryList.map((cat) => {
-            const Icon = cat.icon;
-            const active = category === cat.name;
-            return (
+        {/* Fixed-Height 3x4 Category Grid (h-[268px], last slot = "Tùy chỉnh >") */}
+        <div className="h-67 overflow-y-auto no-scrollbar">
+          <div className="grid grid-cols-3 gap-1.5">
+            {activeCategoryList.map((cat) => {
+              const Icon = cat.icon;
+              const active = category === cat.name;
+              return (
+                <button
+                  key={cat.id ?? cat.name}
+                  type="button"
+                  onClick={() => setCategory(cat.name)}
+                  className={`h-15.5 flex flex-col items-center justify-center gap-0.5 px-1 rounded-2xl text-center transition-all cursor-pointer bg-white/75 dark:bg-zinc-900/65 backdrop-blur-xl shadow-sm ${
+                    active
+                      ? "border-[1.5px] border-blue-600 dark:border-blue-500 text-slate-900 dark:text-zinc-50"
+                      : "border border-slate-200/80 dark:border-white/10 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-50"
+                  }`}
+                >
+                  <Icon
+                    className={`w-6 h-6 ${cat.colorClass}`}
+                    strokeWidth={2}
+                  />
+                  <span className="text-[11px] font-medium leading-tight line-clamp-1">
+                    {cat.name}
+                  </span>
+                </button>
+              );
+            })}
+
+            {onOpenCategoryManager && (
               <button
-                key={cat.name}
                 type="button"
-                onClick={() => setCategory(cat.name)}
-                className={`h-14.5 flex flex-col items-center justify-center gap-0.5 px-1 rounded-2xl text-center transition-all cursor-pointer bg-white/75 dark:bg-zinc-900/65 backdrop-blur-xl shadow-sm ${
-                  active
-                    ? "border-[1.5px] border-blue-600 dark:border-blue-500 text-slate-900 dark:text-zinc-50"
-                    : "border border-slate-200/80 dark:border-white/10 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-50"
-                }`}
+                onClick={() => onOpenCategoryManager(entryType)}
+                className="h-15.5 flex flex-col items-center justify-center gap-0.5 px-1 rounded-2xl text-center transition-all cursor-pointer bg-white/55 dark:bg-zinc-900/45 backdrop-blur-xl border border-dashed border-slate-300/90 dark:border-white/15 text-slate-600 dark:text-zinc-300 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 shadow-sm"
               >
-                <Icon className={`w-6 h-6 ${cat.colorClass}`} strokeWidth={2} />
-                <span className="text-[11px] font-medium leading-tight line-clamp-1">
-                  {cat.name}
+                <Plus
+                  className="w-5 h-5 text-blue-600 dark:text-blue-400"
+                  strokeWidth={2.2}
+                />
+                <span className="text-[11px] font-semibold leading-tight flex items-center gap-0.5">
+                  Tùy chỉnh
+                  <ChevronRight className="w-3 h-3" />
                 </span>
               </button>
-            );
-          })}
+            )}
 
-          {Array.from({
-            length: Math.max(0, 12 - activeCategoryList.length),
-          }).map((_, idx) => (
-            <div
-              key={`cat-placeholder-${idx}`}
-              aria-hidden="true"
-              className="h-14.5 invisible pointer-events-none"
-            />
-          ))}
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="rounded-2xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-600 dark:text-rose-400"
-          >
-            {error}
+            {Array.from({
+              length: Math.max(
+                0,
+                12 -
+                  activeCategoryList.length -
+                  (onOpenCategoryManager ? 1 : 0),
+              ),
+            }).map((_, idx) => (
+              <div
+                key={`cat-placeholder-${idx}`}
+                aria-hidden="true"
+                className="h-15.5 invisible pointer-events-none"
+              />
+            ))}
           </div>
-        )}
+        </div>
 
         {/* Primary Action Button: Pinned 28-32px above Bottom Bar on Tab 1, inline in Sheet/Edit */}
         <div

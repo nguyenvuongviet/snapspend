@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import imageCompression from "browser-image-compression";
 import {
   Camera,
@@ -11,6 +10,13 @@ import {
   Zap,
   ZapOff,
 } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
 
 export interface CapturedWebPResult {
   file: File;
@@ -36,7 +42,9 @@ export function LocketCameraModal({
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
+  const [facingMode, setFacingMode] = useState<"environment" | "user">(
+    "environment",
+  );
   const [flashOn, setFlashOn] = useState(false);
   const [zoomLevel, setZoomLevel] = useState<1 | 2>(1);
   const [cameraReady, setCameraReady] = useState(false);
@@ -61,7 +69,10 @@ export function LocketCameraModal({
       setError(null);
       setCameraUnavailable(false);
 
-      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      if (
+        typeof navigator === "undefined" ||
+        !navigator.mediaDevices?.getUserMedia
+      ) {
         setCameraUnavailable(true);
         return;
       }
@@ -85,7 +96,7 @@ export function LocketCameraModal({
         setCameraUnavailable(true);
       }
     },
-    [stopCamera]
+    [stopCamera],
   );
 
   useEffect(() => {
@@ -180,7 +191,7 @@ export function LocketCameraModal({
         void compressAndFinish(file);
       },
       "image/webp",
-      0.92
+      0.92,
     );
   }
 
@@ -212,7 +223,11 @@ export function LocketCameraModal({
               : "bg-zinc-900/80 text-zinc-200 hover:bg-zinc-800"
           }`}
         >
-          {flashOn ? <Zap className="w-5 h-5" /> : <ZapOff className="w-5 h-5" />}
+          {flashOn ? (
+            <Zap className="w-5 h-5" />
+          ) : (
+            <ZapOff className="w-5 h-5" />
+          )}
         </button>
 
         <button
@@ -238,7 +253,7 @@ export function LocketCameraModal({
       </div>
 
       {/* Center Square Viewfinder */}
-      <div className="relative w-full max-w-md mx-auto aspect-square rounded-[32px] overflow-hidden bg-zinc-950 border border-zinc-800 flex items-center justify-center">
+      <div className="relative w-full max-w-md mx-auto aspect-square rounded-4xl overflow-hidden bg-zinc-950 border border-zinc-800 flex items-center justify-center">
         <video
           ref={videoRef}
           playsInline
@@ -262,7 +277,8 @@ export function LocketCameraModal({
             </p>
             {cameraUnavailable && (
               <p className="text-xs text-zinc-400">
-                Trình duyệt đang dùng HTTP LAN nên sẽ mở camera gốc của thiết bị.
+                Trình duyệt đang dùng HTTP LAN nên sẽ mở camera gốc của thiết
+                bị.
               </p>
             )}
           </div>
