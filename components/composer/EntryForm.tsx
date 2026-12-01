@@ -260,6 +260,9 @@ export function EntryForm({
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setCompressedFile(result.file);
     setPreviewUrl(result.previewUrl);
+    if (result.caption?.trim()) {
+      setNote(result.caption.trim());
+    }
   }
 
   function handleRemoveImage() {
@@ -713,6 +716,7 @@ export function EntryForm({
       <LocketCameraModal
         open={cameraModalOpen}
         latestPhotoUrl={latestPhotoUrl}
+        initialCaption={note}
         onClose={() => setCameraModalOpen(false)}
         onCaptured={handleCaptured}
       />

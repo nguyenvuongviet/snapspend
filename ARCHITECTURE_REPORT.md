@@ -76,7 +76,7 @@ snapspend/
 | `components/calendar/EditLogSheet.tsx` | Bottom Sheet bọc `EntryForm` ở chế độ chỉnh sửa giao dịch. |
 | `components/reports/ReportView.tsx` | Thống kê Hàng Tháng / Hàng Năm, biểu đồ Donut CSS (`conic-gradient`) và drill-down chi tiết theo danh mục. |
 | `components/photos/PhotoJournalView.tsx` | Nhật ký ảnh Locket theo tháng với `IntersectionObserver` tải thêm tháng cũ, sửa caption và xóa ảnh. |
-| `components/photos/LocketCameraModal.tsx` | Modal camera toàn màn hình (Flash, Zoom `1x`/`2x`, Thư viện, Xoay camera, nén WebP ≤ 150KB, fallback HTTP LAN). |
+| `components/photos/LocketCameraModal.tsx` | Modal camera chuẩn Locket (`bg-zinc-950/95`, khung ngắm squircle `rounded-[40px]`, ưu tiên ống kính sau `1x` tránh Ultra-Wide `0.5x`, lật gương camera trước, cắt vuông `1080×1080` WebP ≤ 150KB, Flash/screen-flash, Zoom `1x`/`2x`, xem lại & gõ ghi chú viên thuốc kính mờ trực tiếp trên ảnh, link camera gốc iPhone). |
 | `constants/categories.ts` | Chứa 28 icon `lucide-react`, 10 chấm màu iOS, seed 11 danh mục chi + 5 danh mục thu mặc định và `getCategoryMeta`. |
 | `lib/format.ts` | Các hàm thuần định dạng tiền VND (`formatVND`, `formatCompactVND`), ngày tháng (`formatDateWithWeekday`, `toLocalYmd`, `parseLocalYmd`) và `extractReceiptStoragePath`. |
 | `lib/calculator.ts` | Bộ tính biểu thức số học an toàn không dùng `eval()`. |

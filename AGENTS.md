@@ -44,9 +44,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - Danh sách giao dịch gom theo ngày bọc trong `SwipeableLogItem` (vuốt trái `-84px` lộ nút `Xóa` `rounded-2xl` cách thẻ `8px`; chạm thẻ để mở `EditLogSheet`).
 - **Tab 3 — `Báo cáo` (`components/ReportView.tsx`):**
   - `[Hàng Tháng]` | `[Hàng Năm]`, sub-tab `[Chi tiêu]` | `[Thu nhập]`, biểu đồ Donut Pure CSS (`conic-gradient`), danh sách tỷ trọng danh mục và drill-down giao dịch.
-- **Tab 4 — `Ảnh` (`components/PhotoJournalView.tsx`):**
+- **Tab 4 — `Ảnh` (`components/photos/PhotoJournalView.tsx`):**
   - Mặc định hiển thị 1 tháng hiện tại (`monthsCount = 1`), kéo xuống chạm `sentinel` (`IntersectionObserver`) hoặc bấm `"Tải tháng trước"` để nạp thêm các tháng cũ.
-  - Hiển thị toàn bộ bản ghi có `image_url` trên lưới lịch tháng Locket, kèm `LocketCameraModal` (Flash, Zoom `1x`/`2x`, Thư viện, Xoay camera, fallback `<input capture="environment">` cho HTTP LAN) và modal xem/sửa caption/xóa ảnh.
+  - Nút mở camera ở góc phải trên chỉ dùng nút tròn icon `Camera` gọn nhẹ; hiển thị toàn bộ bản ghi có `image_url` trên lưới lịch tháng Locket, kèm `LocketCameraModal` (nền tối `bg-zinc-950/95 backdrop-blur-2xl`, khung ngắm squircle `rounded-[40px]` `1:1` cắt chính giữa `1080×1080` WebP `< 150KB`, ưu tiên camera sau chính `1x` tránh `0.5x` Ultra-Wide, lật gương chuẩn cho camera trước, Flash/screen-flash, Zoom `1x`/`2x`, double-tap đổi camera, màn hình xem lại nhập ghi chú viên thuốc kính mờ đồng bộ với ô Ghi chú, link `"Mở camera gốc iPhone"` fallback `<input capture="environment">`) và modal xem/sửa caption/xóa ảnh.
 
 ### 3. Tech Stack, Next.js 16 & Supabase
 

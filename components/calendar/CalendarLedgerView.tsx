@@ -177,16 +177,16 @@ export function CalendarLedgerView({
 
       {/* 7-Column Thin-Grid Calendar */}
       <div className="bg-white/75 dark:bg-zinc-900/65 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 shadow-sm rounded-2xl overflow-hidden">
-        <div className="grid grid-cols-7 border-b border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/50">
+        <div className="grid grid-cols-7 border-b border-blue-500/20 dark:border-blue-400/20 bg-blue-500/12 dark:bg-blue-400/15">
           {WEEKDAY_HEADERS.map((wd, idx) => (
             <div
               key={wd}
-              className={`text-center text-[10px] font-semibold py-1.5 ${
+              className={`text-center text-[11px] font-bold tracking-wide py-2 border-r border-blue-500/10 dark:border-blue-400/10 last:border-r-0 ${
                 idx === 5
                   ? "text-blue-600 dark:text-blue-400"
                   : idx === 6
                     ? "text-rose-600 dark:text-rose-400"
-                    : "text-slate-500 dark:text-zinc-400"
+                    : "text-slate-700 dark:text-zinc-200"
               }`}
             >
               {wd}

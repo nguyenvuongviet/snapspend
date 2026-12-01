@@ -329,10 +329,10 @@ export function PhotoJournalView({
         <button
           type="button"
           onClick={() => setCameraOpen(true)}
-          className="h-10 px-4 rounded-full bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white text-xs font-semibold flex items-center gap-2 shadow-md shadow-blue-500/20 transition-all active:scale-95 cursor-pointer"
+          aria-label="Chụp hoặc chọn ảnh"
+          className="w-10 h-10 rounded-full bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20 transition-all active:scale-95 cursor-pointer"
         >
-          <Camera className="w-4 h-4" />
-          Chụp / Lưu ảnh
+          <Camera className="w-5 h-5" />
         </button>
       </div>
 
@@ -427,7 +427,12 @@ export function PhotoJournalView({
         open={cameraOpen}
         latestPhotoUrl={latestPhotoUrl}
         onClose={() => setCameraOpen(false)}
-        onCaptured={(result) => setCaptured(result)}
+        onCaptured={(result) => {
+          setCaptured(result);
+          if (result.caption?.trim()) {
+            setCaption(result.caption.trim());
+          }
+        }}
       />
 
       {/* Post-Capture Save Moment Sheet */}
