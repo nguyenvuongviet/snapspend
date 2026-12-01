@@ -58,15 +58,16 @@ snapspend/
 
 | Đường dẫn file | Vai trò & Nhiệm vụ cụ thể |
 | :--- | :--- |
-| `app/layout.tsx` | Khai báo metadata PWA (`Thu chi`), inline script chống FOUC Dark Mode, `suppressHydrationWarning` trên `<html>`/`<body>`, `<Toaster />` của `sonner` dạng viên thuốc kính mờ dưới tai thỏ. |
-| `app/page.tsx` | Server Component dùng `connection()` và `<Suspense>` đọc `daily_logs` + `user_categories` ban đầu của user hiện tại (không gọi `signInAnonymously()`). |
-| `app/api/logs/route.ts` | Route Handler `POST /api/logs` xác thực `supabase.auth.getUser()`, ghi bản ghi mới vào `daily_logs` theo `user.id`. |
-| `app/api/logs/[id]/route.ts` | Route Handler `PATCH /api/logs/[id]` xác thực user và cập nhật bản ghi thuộc `user.id`. |
+| `app/layout.tsx` | Khai báo metadata PWA (`Thu chi`, `startupImage: ["/splash"]`), inline script chống FOUC Dark Mode, `suppressHydrationWarning` trên `<html>`/`<body>`, `<Toaster />` của `sonner` dạng viên thuốc kính mờ dưới tai thỏ. |
+| `app/page.tsx` | Trả về `<SnapSpendApp />` tĩnh tức thì (không gọi Supabase ở Server để TTFB đạt mức tối ưu). |
+| `app/splash/route.tsx` | Endpoint `GET /splash` dùng `ImageResponse` xuất màn hình chờ iOS PWA (`1170×2532`). |
+| `public/sw.js` | Service Worker Cache-First cho `/_next/static/*`, `/icon`, `/apple-icon`, `/splash`; Network-Only cho `/api/*` và `*.supabase.co`. |
+| `vercel.json` | Ghim region Vercel tại Singapore (`"regions": ["sin1"]`). |
 | `app/apple-icon.tsx` | Sinh icon iOS `180x180` (`image/png`) nền gradient xanh dương tràn viền qua `ImageResponse`. |
 | `app/icon.tsx` | Sinh icon PWA `512x512` (`image/png`) đồng bộ thiết kế. |
 | `app/manifest.ts` | Xuất Web App Manifest với `name: "Thu chi"`, `display: "standalone"`. |
-| `proxy.ts` | Refresh session cookie Supabase cho Server Components; loại trừ `_next/static`, `_next/image`, `manifest.webmanifest`, `apple-icon`, `icon`, ảnh tĩnh. |
-| `components/layout/SnapSpendApp.tsx` | Điều phối 4 tab (`Nhập mới`, `Lịch`, `Báo cáo`, `Ảnh`), khởi tạo phiên ẩn danh & seed danh mục ở Client, quản lý các modal Quick-Add, Edit, Delete và Category Manager. |
+| `proxy.ts` | Refresh session cookie Supabase; loại trừ `_next/static`, `_next/image`, `manifest.webmanifest`, `apple-icon`, `icon`, `splash`, `sw.js`, ảnh tĩnh. |
+| `components/layout/SnapSpendApp.tsx` | Render giao diện khung ngay khung hình đầu tiên, đăng ký `sw.js`, khởi tạo phiên ẩn danh & seed danh mục ở nền, điều phối 4 tab và Optimistic UI (`0ms`) cho Thêm/Sửa/Xóa. |
 | `components/layout/ThemeToggle.tsx` | Nút tròn chuyển đổi Sáng / Tối và đồng bộ `localStorage` (`snapspend-theme`). |
 | `components/composer/EntryForm.tsx` | Form nhập/sửa giao dịch: chọn Chi/Thu, thanh ngày định dạng thủ công chống hydration mismatch, ghi chú + camera, khung số tiền `readOnly` + bàn phím 5×4, lưới danh mục 3×4 khóa chiều cao `h-[268px]` với ô cuối `Tùy chỉnh >`. |
 | `components/composer/CalculatorKeypad.tsx` | Bàn phím máy tính 5×4 (`7–9 ÷ AC`, `4–6 × Del`, `1–3 - OK`, `0 00 +`). |
@@ -80,7 +81,7 @@ snapspend/
 | `constants/categories.ts` | Chứa 28 icon `lucide-react`, 10 chấm màu iOS, seed 11 danh mục chi + 5 danh mục thu mặc định và `getCategoryMeta`. |
 | `lib/format.ts` | Các hàm thuần định dạng tiền VND (`formatVND`, `formatCompactVND`), ngày tháng (`formatDateWithWeekday`, `toLocalYmd`, `parseLocalYmd`) và `extractReceiptStoragePath`. |
 | `lib/calculator.ts` | Bộ tính biểu thức số học an toàn không dùng `eval()`. |
-| `lib/supabase/auth.ts` | `ensureAnonymousUser` (Singleton Lock), `fetchWithSessionRetry` (tự động khôi phục phiên & thử lại khi gặp `401`), `loadOrSeedUserCategories` (khóa chống seed trùng). |
+| `lib/supabase/auth.ts` | `ensureAnonymousUser` (Singleton Lock), `getFastUserId` (đọc session cục bộ trong `0ms`), `loadOrSeedUserCategories` (khóa chống seed trùng). |
 | `lib/supabase/client.ts` | Khởi tạo Supabase Browser Client với `cookieOptions` hỗ trợ cả HTTP LAN và HTTPS. |
 | `lib/supabase/server.ts` | Khởi tạo Supabase Server Client với `cookies()` và `headers()` của Next.js 16. |
 | `types/snapspend.ts` | Interface TypeScript dùng chung và hàm `resolveLogType`. |
@@ -96,14 +97,15 @@ snapspend/
    - **Đạt chuẩn:** Cả `lib/supabase/client.ts`, `lib/supabase/server.ts` và `proxy.ts` đều thiết lập `path: "/"`, `maxAge: 60 * 60 * 24 * 365`, `sameSite: "lax"`, và `secure` tự nhận diện giao thức thực tế (`window.location.protocol === "https:"` ở client; `request.nextUrl.protocol === "https:"` hoặc `x-forwarded-proto === "https"` ở server/proxy).
 3. **Database, RLS & Seeding (`daily_logs`, `user_categories`):**
    - **Đạt chuẩn & Đã bổ sung:** Bảng `daily_logs` và `user_categories` đều bật RLS kiểm tra `auth.uid() = user_id`. Hàm `loadOrSeedUserCategories(userId)` dùng `categorySeedLocks` (`Map<string, Promise>`) chống seed trùng. File migration `20261201121536_create_user_categories.sql` đã được bổ sung `create index` và `grant select, insert, update, delete ... to authenticated`.
-4. **API `/api/logs` & Storage `receipts`:**
-   - **Đã vá lỗ hổng 401:** Trước đây `EntryForm` và `PhotoJournalView` gọi `fetch` trực tiếp, nếu gặp `401` sẽ báo lỗi luôn. Đã bổ sung `fetchWithSessionRetry()` trong `lib/supabase/auth.ts` để tự động làm mới/khôi phục phiên ẩn danh (`ensureAnonymousUser(true)`) và thử lại request 1 lần khi gặp `401`.
-   - Ảnh upload lên bucket `receipts` tiếp tục được nén WebP (`maxSizeMB: 0.15`, `maxWidthOrHeight: 1200`) và dọn dẹp file rác nếu API lưu DB thất bại.
+4. **Direct Client-to-Supabase + Optimistic UI (`0ms`) & Storage `receipts`:**
+   - **Loại bỏ trạm trung chuyển `/api/logs`:** `EntryForm`, `PhotoJournalView` và `SnapSpendApp` ghi/sửa/xóa trực tiếp từ Client lên Supabase (`supabase.from('daily_logs').insert/update/delete`), đọc `user.id` từ `getSession()` (`0ms`) và áp dụng Optimistic UI hoàn tác tự động nếu lỗi mạng.
+   - Ảnh upload trực tiếp từ Client lên bucket `receipts` sau khi nén WebP (`maxSizeMB: 0.15`, `maxWidthOrHeight: 1080`) và tự dọn dẹp file rác nếu lưu DB thất bại.
 
 ---
 
 ## 4. Danh sách các file/đoạn code thừa đã được dọn dẹp hoặc gộp lại
 
+- **Xóa thư mục `app/api/logs/`:** Đã xóa `app/api/logs/route.ts` và `app/api/logs/[id]/route.ts` sau khi chuyển toàn bộ luồng Thêm/Sửa/Xóa sang Direct Client-to-Supabase + Optimistic UI.
 - **Xóa thư mục `utils/` cũ:** Toàn bộ `utils/calculator.ts`, `utils/supabase/client.ts`, `utils/supabase/server.ts` và `utils/supabase/schema.sql` (đã có `supabase/migrations/`) đã được chuyển gọn vào `lib/` hoặc thay thế bởi `supabase/migrations/`.
 - **Gỡ bỏ logic Auth & Seeding trùng lặp khỏi `SnapSpendApp.tsx`:** Tách `ensureAnonymousUser` và `loadOrSeedUserCategories` ra `lib/supabase/auth.ts` (giảm ~110 dòng trong `SnapSpendApp.tsx`).
 - **Tách dữ liệu & helper ra khỏi `types/snapspend.ts`:** Chuyển toàn bộ danh sách 28 icon, 10 màu, seed danh mục và `getCategoryMeta` sang `constants/categories.ts`; chuyển toàn bộ hàm format tiền/ngày sang `lib/format.ts`, giữ `types/snapspend.ts` thuần túy cho kiểu dữ liệu.

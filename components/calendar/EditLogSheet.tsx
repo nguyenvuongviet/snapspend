@@ -10,13 +10,19 @@ import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 interface EditLogSheetProps {
-  userId: string;
+  userId: string | null;
   log: DailyLog | null;
   categories: UserCategoryRow[];
   initialNowIso: string;
   latestPhotoUrl?: string | null;
   onClose: () => void;
   onUpdated: (log: DailyLog) => void;
+  onSyncComplete?: (
+    targetId: string,
+    realLog: DailyLog | null,
+    isEdit: boolean,
+    fallbackLog?: DailyLog
+  ) => void;
   onOpenCategoryManager?: (type: CategoryType) => void;
 }
 
@@ -28,6 +34,7 @@ export function EditLogSheet({
   latestPhotoUrl = null,
   onClose,
   onUpdated,
+  onSyncComplete,
   onOpenCategoryManager,
 }: EditLogSheetProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -89,6 +96,7 @@ export function EditLogSheet({
                 onUpdated(updated);
                 onClose();
               }}
+              onSyncComplete={onSyncComplete}
             />
           )}
         </div>

@@ -23,7 +23,7 @@ import {
   parseLocalYmd,
   toLocalYmd,
 } from "@/lib/format";
-import { fetchWithSessionRetry } from "@/lib/supabase/auth";
+import { getFastUserId } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/client";
 import {
   resolveLogType,
@@ -35,7 +35,6 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   Plus,
   X,
 } from "lucide-react";
@@ -52,7 +51,7 @@ import { toast } from "sonner";
 export type MoneyEntryType = "expense" | "income";
 
 interface EntryFormProps {
-  userId: string;
+  userId: string | null;
   categories?: UserCategoryRow[];
   initialNowIso: string;
   initialDateYmd?: string;
@@ -62,6 +61,12 @@ interface EntryFormProps {
   headerLeft?: ReactNode;
   onOpenCategoryManager?: (type: MoneyEntryType) => void;
   onSaved: (log: DailyLog, isEdit: boolean) => void;
+  onSyncComplete?: (
+    targetId: string,
+    realLog: DailyLog | null,
+    isEdit: boolean,
+    fallbackLog?: DailyLog,
+  ) => void;
 }
 
 const QUICK_ADD_AMOUNTS = [
@@ -89,6 +94,7 @@ export function EntryForm({
   headerLeft,
   onOpenCategoryManager,
   onSaved,
+  onSyncComplete,
 }: EntryFormProps) {
   const dateInputRef = useRef<HTMLInputElement | null>(null);
   const zoomDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -126,8 +132,6 @@ export function EntryForm({
   const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
-
-  const [submitting, setSubmitting] = useState(false);
 
   const isEditMode = Boolean(editingLog);
   const isInlineSubmit = isEditMode || inSheet;
@@ -293,7 +297,7 @@ export function EntryForm({
     return chosen.toISOString();
   }
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     const evaluated = expression ? evaluateExpression(expression) : null;
@@ -311,86 +315,184 @@ export function EntryForm({
       return;
     }
 
-    setSubmitting(true);
-    let newlyUploadedPath: string | null = null;
+    const fileToUpload = compressedFile;
+    const localPreviewUrl = previewUrl;
+    const prevExistingImageUrl = existingImageUrl;
+    const createdAtIso = buildCreatedAtIso();
+    const trimmedNote = note.trim() || null;
 
-    try {
-      const supabase = createClient();
-      let finalImageUrl: string | null = existingImageUrl;
-
-      if (compressedFile) {
-        const randomSuffix = Math.random().toString(36).slice(2, 8);
-        const filePath = `${userId}/${Date.now()}-${randomSuffix}.webp`;
-
-        const { error: uploadError } = await supabase.storage
-          .from("receipts")
-          .upload(filePath, compressedFile, {
-            contentType: "image/webp",
-            upsert: false,
-          });
-
-        if (uploadError) {
-          throw new Error("Tải ảnh lên thất bại. Vui lòng thử lại.");
-        }
-
-        newlyUploadedPath = filePath;
-        const { data: publicUrlData } = supabase.storage
-          .from("receipts")
-          .getPublicUrl(filePath);
-        finalImageUrl = publicUrlData.publicUrl;
-      }
-
-      const payload = {
+    if (editingLog) {
+      const originalLog = editingLog;
+      const optimisticUpdated: DailyLog = {
+        ...originalLog,
         type: entryType,
         amount: parsedAmount,
         category,
-        note: note.trim() || null,
-        image_url: finalImageUrl,
-        created_at: buildCreatedAtIso(),
+        note: trimmedNote,
+        image_url: localPreviewUrl ?? prevExistingImageUrl,
+        created_at: createdAtIso,
       };
 
-      const endpoint = editingLog ? `/api/logs/${editingLog.id}` : "/api/logs";
-      const method = editingLog ? "PATCH" : "POST";
+      // Optimistic 0ms UI update
+      onSaved(optimisticUpdated, true);
 
-      const res = await fetchWithSessionRetry(endpoint, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      void (async () => {
+        let newlyUploadedPath: string | null = null;
+        try {
+          const uid = userId ?? (await getFastUserId());
+          const supabase = createClient();
+          let finalImageUrl: string | null = prevExistingImageUrl;
 
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: DailyLog;
-        error?: string;
-      };
+          if (fileToUpload) {
+            const randomSuffix = Math.random().toString(36).slice(2, 8);
+            const filePath = `${uid}/${Date.now()}-${randomSuffix}.webp`;
 
-      if (!res.ok || !json.data) {
-        if (newlyUploadedPath) {
-          await supabase.storage.from("receipts").remove([newlyUploadedPath]);
+            const { error: uploadError } = await supabase.storage
+              .from("receipts")
+              .upload(filePath, fileToUpload, {
+                contentType: "image/webp",
+                upsert: false,
+              });
+
+            if (uploadError) {
+              throw new Error("Tải ảnh lên thất bại.");
+            }
+
+            newlyUploadedPath = filePath;
+            const { data: publicUrlData } = supabase.storage
+              .from("receipts")
+              .getPublicUrl(filePath);
+            finalImageUrl = publicUrlData.publicUrl;
+          }
+
+          const { data, error } = await supabase
+            .from("daily_logs")
+            .update({
+              type: entryType,
+              amount: parsedAmount,
+              category,
+              note: trimmedNote,
+              image_url: finalImageUrl,
+              created_at: createdAtIso,
+            })
+            .eq("id", originalLog.id)
+            .eq("user_id", uid)
+            .select("*")
+            .single();
+
+          if (error || !data) {
+            if (newlyUploadedPath) {
+              await supabase.storage.from("receipts").remove([newlyUploadedPath]);
+            }
+            throw new Error("Không thể cập nhật, vui lòng thử lại.");
+          }
+
+          if (originalLog.image_url && originalLog.image_url !== finalImageUrl) {
+            const oldPath = extractReceiptStoragePath(originalLog.image_url);
+            if (oldPath) {
+              await supabase.storage.from("receipts").remove([oldPath]);
+            }
+          }
+
+          onSyncComplete?.(originalLog.id, data as DailyLog, true);
+        } catch (err) {
+          onSyncComplete?.(originalLog.id, null, true, originalLog);
+          toast.error(
+            err instanceof Error
+              ? err.message
+              : "Không thể cập nhật, vui lòng thử lại.",
+          );
+        } finally {
+          if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
         }
-        throw new Error(
-          json.error || "Không thể lưu giao dịch. Vui lòng thử lại.",
-        );
-      }
-
-      if (editingLog?.image_url && editingLog.image_url !== finalImageUrl) {
-        const oldPath = extractReceiptStoragePath(editingLog.image_url);
-        if (oldPath) {
-          await supabase.storage.from("receipts").remove([oldPath]);
-        }
-      }
-
-      if (!editingLog) {
-        setExpression("");
-        setAmountText("");
-        setNote("");
-        handleRemoveImage();
-      }
-      onSaved(json.data, isEditMode);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
-    } finally {
-      setSubmitting(false);
+      })();
+      return;
     }
+
+    // Optimistic 0ms Create
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimisticLog: DailyLog = {
+      id: tempId,
+      user_id: userId ?? "pending",
+      type: entryType,
+      amount: parsedAmount,
+      category,
+      note: trimmedNote,
+      image_url: localPreviewUrl,
+      created_at: createdAtIso,
+    };
+
+    // Reset form & notify parent immediately without waiting for network
+    setExpression("");
+    setAmountText("");
+    setNote("");
+    setCompressedFile(null);
+    setPreviewUrl(null);
+    setExistingImageUrl(null);
+    onSaved(optimisticLog, false);
+
+    void (async () => {
+      let newlyUploadedPath: string | null = null;
+      try {
+        const uid = userId ?? (await getFastUserId());
+        const supabase = createClient();
+        let finalImageUrl: string | null = null;
+
+        if (fileToUpload) {
+          const randomSuffix = Math.random().toString(36).slice(2, 8);
+          const filePath = `${uid}/${Date.now()}-${randomSuffix}.webp`;
+
+          const { error: uploadError } = await supabase.storage
+            .from("receipts")
+            .upload(filePath, fileToUpload, {
+              contentType: "image/webp",
+              upsert: false,
+            });
+
+          if (uploadError) {
+            throw new Error("Tải ảnh lên thất bại.");
+          }
+
+          newlyUploadedPath = filePath;
+          const { data: publicUrlData } = supabase.storage
+            .from("receipts")
+            .getPublicUrl(filePath);
+          finalImageUrl = publicUrlData.publicUrl;
+        }
+
+        const { data, error } = await supabase
+          .from("daily_logs")
+          .insert({
+            user_id: uid,
+            type: entryType,
+            amount: parsedAmount,
+            category,
+            note: trimmedNote,
+            image_url: finalImageUrl,
+            created_at: createdAtIso,
+          })
+          .select("*")
+          .single();
+
+        if (error || !data) {
+          if (newlyUploadedPath) {
+            await supabase.storage.from("receipts").remove([newlyUploadedPath]);
+          }
+          throw new Error("Không thể lưu, vui lòng thử lại.");
+        }
+
+        onSyncComplete?.(tempId, data as DailyLog, false);
+      } catch (err) {
+        onSyncComplete?.(tempId, null, false);
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Không thể lưu, vui lòng thử lại.",
+        );
+      } finally {
+        if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+      }
+    })();
   }
 
   const activeCategoryList =
@@ -685,21 +787,13 @@ export function EntryForm({
         >
           <button
             type="submit"
-            disabled={submitting}
-            className="w-full h-11.5 rounded-full bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-blue-500/25"
+            className="w-full h-11.5 rounded-full bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-blue-500/25"
           >
-            {submitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                {isEditMode ? "Đang cập nhật..." : "Đang lưu..."}
-              </>
-            ) : isEditMode ? (
-              "Cập nhật"
-            ) : entryType === "income" ? (
-              "Nhập khoản thu"
-            ) : (
-              "Nhập khoản chi"
-            )}
+            {isEditMode
+              ? "Cập nhật"
+              : entryType === "income"
+                ? "Nhập khoản thu"
+                : "Nhập khoản chi"}
           </button>
         </div>
       </form>

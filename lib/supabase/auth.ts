@@ -1,19 +1,17 @@
+import type { User } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/client";
 import {
   DEFAULT_EXPENSE_SEEDS,
   DEFAULT_INCOME_SEEDS,
 } from "@/constants/categories";
-import { createClient } from "@/lib/supabase/client";
 import type { UserCategoryRow } from "@/types/snapspend";
-import type { User } from "@supabase/supabase-js";
 
 // Module-level singleton lock prevents duplicate signInAnonymously() calls
 // during React Strict Mode double-mounts or concurrent renders.
 let authInitPromise: Promise<User | null> | null = null;
 
-export async function ensureAnonymousUser(
-  forceRefresh = false,
-): Promise<User | null> {
-  if (!forceRefresh && authInitPromise) {
+export async function ensureAnonymousUser(): Promise<User | null> {
+  if (authInitPromise) {
     return authInitPromise;
   }
 
@@ -24,19 +22,14 @@ export async function ensureAnonymousUser(
     } = await supabase.auth.getSession();
 
     if (session?.user) {
-      if (forceRefresh) {
-        const { data: refreshed } = await supabase.auth.refreshSession();
-        if (refreshed.user) return refreshed.user;
-      } else {
-        return session.user;
-      }
+      return session.user;
     }
 
     const { data, error } = await supabase.auth.signInAnonymously();
     if (error || !data.user) {
       throw new Error(
         error?.message ||
-          "Không thể khởi tạo phiên thiết bị. Hãy kiểm tra Anonymous Sign-In trong Supabase.",
+          "Không thể khởi tạo phiên thiết bị. Hãy kiểm tra Anonymous Sign-In trong Supabase."
       );
     }
 
@@ -53,27 +46,30 @@ export async function ensureAnonymousUser(
 }
 
 /**
- * Calls an API route and automatically restores/refreshes the anonymous session
- * if the server responds with 401 Unauthorized, then retries once.
+ * Reads user.id from local session in 0ms; only calls signInAnonymously() if missing.
  */
-export async function fetchWithSessionRetry(
-  input: RequestInfo | URL,
-  init?: RequestInit,
-): Promise<Response> {
-  const res = await fetch(input, init);
-  if (res.status !== 401) {
-    return res;
+export async function getFastUserId(): Promise<string> {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (session?.user?.id) {
+    return session.user.id;
   }
 
-  await ensureAnonymousUser(true);
-  return fetch(input, init);
+  const user = await ensureAnonymousUser();
+  if (!user?.id) {
+    throw new Error("Không thể xác thực phiên thiết bị.");
+  }
+  return user.id;
 }
 
 // Module-level lock prevents duplicate default category seeding during React Strict Mode mounts.
 const categorySeedLocks = new Map<string, Promise<UserCategoryRow[]>>();
 
 export async function loadOrSeedUserCategories(
-  userId: string,
+  userId: string
 ): Promise<UserCategoryRow[]> {
   const existingLock = categorySeedLocks.get(userId);
   if (existingLock) return existingLock;
@@ -95,16 +91,17 @@ export async function loadOrSeedUserCategories(
       return data as UserCategoryRow[];
     }
 
-    const seedRows = [...DEFAULT_EXPENSE_SEEDS, ...DEFAULT_INCOME_SEEDS].map(
-      (seed) => ({
-        user_id: userId,
-        type: seed.type,
-        name: seed.name,
-        icon: seed.icon,
-        color: seed.color,
-        sort_order: seed.sort_order,
-      }),
-    );
+    const seedRows = [
+      ...DEFAULT_EXPENSE_SEEDS,
+      ...DEFAULT_INCOME_SEEDS,
+    ].map((seed) => ({
+      user_id: userId,
+      type: seed.type,
+      name: seed.icon === "more-horizontal" ? "Khác" : seed.name,
+      icon: seed.icon,
+      color: seed.color,
+      sort_order: seed.sort_order,
+    }));
 
     const { data: inserted, error: insertError } = await supabase
       .from("user_categories")
@@ -116,7 +113,7 @@ export async function loadOrSeedUserCategories(
     }
 
     return (inserted as UserCategoryRow[]).sort(
-      (a, b) => a.sort_order - b.sort_order,
+      (a, b) => a.sort_order - b.sort_order
     );
   })();
 

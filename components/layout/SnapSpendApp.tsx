@@ -21,7 +21,6 @@ import type {
 import {
   CalendarDays,
   Camera,
-  Loader2,
   PieChart,
   PlusCircle,
   X,
@@ -30,9 +29,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 interface SnapSpendAppProps {
-  initialLogs: DailyLog[];
+  initialLogs?: DailyLog[];
   initialCategories?: UserCategoryRow[];
-  initialUserId: string | null;
+  initialUserId?: string | null;
   initialNowIso: string;
 }
 
@@ -46,13 +45,12 @@ const TAB_TITLES: Record<ActiveTab, string> = {
 };
 
 export function SnapSpendApp({
-  initialLogs,
+  initialLogs = [],
   initialCategories = [],
-  initialUserId,
+  initialUserId = null,
   initialNowIso,
 }: SnapSpendAppProps) {
   const [userId, setUserId] = useState<string | null>(initialUserId);
-  const [authError, setAuthError] = useState<string | null>(null);
   const [logs, setLogs] = useState<DailyLog[]>(initialLogs);
   const [categories, setCategories] =
     useState<UserCategoryRow[]>(initialCategories);
@@ -63,7 +61,6 @@ export function SnapSpendApp({
   const [editingLog, setEditingLog] = useState<DailyLog | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<DailyLog | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const deleteDialogRef = useRef<HTMLDialogElement | null>(null);
   const quickAddDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -86,7 +83,14 @@ export function SnapSpendApp({
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  // Automatically initialize anonymous device session once via singleton lock
+  // Register Service Worker for instant PWA shell caching
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+  }, []);
+
+  // Automatically initialize anonymous device session once via singleton lock (non-blocking)
   useEffect(() => {
     if (userId) return;
 
@@ -106,13 +110,23 @@ export function SnapSpendApp({
 
         if (!cancelled) {
           if (userLogs) {
-            setLogs(userLogs as DailyLog[]);
+            setLogs((prev) => {
+              const pendingOptimistic = prev.filter((l) =>
+                l.id.startsWith("temp-")
+              );
+              const merged = [...pendingOptimistic, ...(userLogs as DailyLog[])];
+              return merged.sort(
+                (a, b) =>
+                  new Date(b.created_at).getTime() -
+                  new Date(a.created_at).getTime()
+              );
+            });
           }
           setUserId(user.id);
         }
       } catch (err) {
         if (!cancelled) {
-          setAuthError(
+          toast.error(
             err instanceof Error
               ? err.message
               : "Không thể kết nối máy chủ Supabase.",
@@ -190,71 +204,77 @@ export function SnapSpendApp({
     );
   }
 
-  async function handleConfirmDelete() {
-    if (!deleteTarget) return;
-    setDeleting(true);
-
-    try {
-      const supabase = createClient();
-
-      if (deleteTarget.image_url) {
-        const storagePath = extractReceiptStoragePath(deleteTarget.image_url);
-        if (storagePath) {
-          await supabase.storage.from("receipts").remove([storagePath]);
-        }
+  function handleSyncComplete(
+    targetId: string,
+    realLog: DailyLog | null,
+    isEdit: boolean,
+    fallbackLog?: DailyLog,
+  ) {
+    setLogs((prev) => {
+      if (realLog) {
+        return prev
+          .map((item) => (item.id === targetId ? realLog : item))
+          .sort(
+            (a, b) =>
+              new Date(b.created_at).getTime() -
+              new Date(a.created_at).getTime(),
+          );
       }
-
-      const { error } = await supabase
-        .from("daily_logs")
-        .delete()
-        .eq("id", deleteTarget.id);
-
-      if (error) {
-        throw new Error("Không thể xóa mục này. Vui lòng thử lại.");
+      if (isEdit && fallbackLog) {
+        return prev
+          .map((item) => (item.id === targetId ? fallbackLog : item))
+          .sort(
+            (a, b) =>
+              new Date(b.created_at).getTime() -
+              new Date(a.created_at).getTime(),
+          );
       }
-
-      const deletedId = deleteTarget.id;
-      setDeleteTarget(null);
-      setLogs((prev) => prev.filter((item) => item.id !== deletedId));
-      toast.success("Đã xóa giao dịch.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
-    } finally {
-      setDeleting(false);
-    }
+      return prev.filter((item) => item.id !== targetId);
+    });
   }
 
-  if (!userId) {
-    return (
-      <div className="flex-1 flex items-center justify-center px-6">
-        <div className="w-full max-w-xs rounded-3xl bg-white/75 dark:bg-zinc-900/65 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 shadow-sm p-6 text-center space-y-3">
-          {authError ? (
-            <>
-              <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
-                Lỗi khởi tạo thiết bị
-              </p>
-              <p className="text-xs text-slate-600 dark:text-zinc-400">
-                {authError}
-              </p>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="h-10 px-5 rounded-full bg-blue-600 text-white text-xs font-semibold cursor-pointer"
-              >
-                Thử lại
-              </button>
-            </>
-          ) : (
-            <>
-              <Loader2 className="w-7 h-7 animate-spin text-blue-600 dark:text-blue-400 mx-auto" />
-              <p className="text-sm font-medium text-slate-700 dark:text-zinc-200">
-                Đang chuẩn bị không gian cá nhân...
-              </p>
-            </>
-          )}
-        </div>
-      </div>
-    );
+  function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+
+    // Optimistic 0ms UI removal
+    setDeleteTarget(null);
+    setLogs((prev) => prev.filter((item) => item.id !== target.id));
+    toast.success("Đã xóa giao dịch.");
+
+    void (async () => {
+      try {
+        const supabase = createClient();
+
+        if (target.image_url) {
+          const storagePath = extractReceiptStoragePath(target.image_url);
+          if (storagePath) {
+            await supabase.storage.from("receipts").remove([storagePath]);
+          }
+        }
+
+        const { error } = await supabase
+          .from("daily_logs")
+          .delete()
+          .eq("id", target.id);
+
+        if (error) {
+          throw new Error("Không thể xóa mục này. Vui lòng thử lại.");
+        }
+      } catch (err) {
+        // Revert optimistic removal on failure
+        setLogs((prev) =>
+          [target, ...prev].sort(
+            (a, b) =>
+              new Date(b.created_at).getTime() -
+              new Date(a.created_at).getTime(),
+          ),
+        );
+        toast.error(
+          err instanceof Error ? err.message : "Không thể xóa, vui lòng thử lại.",
+        );
+      }
+    })();
   }
 
   return (
@@ -280,8 +300,9 @@ export function SnapSpendApp({
             onOpenCategoryManager={(t) => setCategoryManagerType(t)}
             onSaved={(newLog) => {
               handleCreated(newLog);
-              toast.success("Đã lưu giao dịch mới!");
+              toast.success("Đã lưu");
             }}
+            onSyncComplete={handleSyncComplete}
           />
         )}
 
@@ -355,8 +376,9 @@ export function SnapSpendApp({
                 onSaved={(newLog) => {
                   handleCreated(newLog);
                   setQuickAddDateYmd(null);
-                  toast.success("Đã lưu giao dịch mới!");
+                  toast.success("Đã lưu");
                 }}
+                onSyncComplete={handleSyncComplete}
               />
             )}
           </div>
@@ -374,29 +396,30 @@ export function SnapSpendApp({
         onClose={() => setEditingLog(null)}
         onUpdated={(updated) => {
           handleUpdated(updated);
-          toast.success("Đã cập nhật giao dịch!");
+          toast.success("Đã cập nhật");
         }}
+        onSyncComplete={handleSyncComplete}
       />
 
       {/* Category Manager Modal */}
-      <CategoryManagerModal
-        open={categoryManagerType !== null}
-        userId={userId}
-        initialType={categoryManagerType ?? "expense"}
-        categories={categories}
-        onClose={() => setCategoryManagerType(null)}
-        onCategoriesChange={setCategories}
-      />
+      {userId && (
+        <CategoryManagerModal
+          open={categoryManagerType !== null}
+          userId={userId}
+          initialType={categoryManagerType ?? "expense"}
+          categories={categories}
+          onClose={() => setCategoryManagerType(null)}
+          onCategoriesChange={setCategories}
+        />
+      )}
 
       {/* Shared Delete Confirmation Bottom Sheet Modal */}
       <dialog
         ref={deleteDialogRef}
         aria-labelledby="delete-sheet-title"
-        onClose={() => {
-          if (!deleting) setDeleteTarget(null);
-        }}
+        onClose={() => setDeleteTarget(null)}
         onClick={(e) => {
-          if (e.target === deleteDialogRef.current && !deleting) {
+          if (e.target === deleteDialogRef.current) {
             setDeleteTarget(null);
           }
         }}
@@ -426,26 +449,17 @@ export function SnapSpendApp({
             <button
               type="button"
               autoFocus
-              disabled={deleting}
               onClick={() => setDeleteTarget(null)}
-              className="h-11 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer disabled:opacity-50"
+              className="h-11 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="button"
-              disabled={deleting}
-              onClick={() => void handleConfirmDelete()}
-              className="h-11 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+              onClick={handleConfirmDelete}
+              className="h-11 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
-              {deleting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Đang xóa...
-                </>
-              ) : (
-                "Xóa vĩnh viễn"
-              )}
+              Xóa vĩnh viễn
             </button>
           </div>
         </div>

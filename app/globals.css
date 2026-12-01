@@ -26,8 +26,14 @@ html.dark {
 
 html,
 body {
+  background-color: #f8fafc;
   font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-tap-highlight-color: transparent;
+}
+
+html.dark,
+html.dark body {
+  background-color: #09090b;
 }
 
 /* Safe area padding for iOS notch & home indicator */

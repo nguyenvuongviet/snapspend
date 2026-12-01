@@ -11,7 +11,7 @@ import {
   parseLocalYmd,
   toLocalYmd,
 } from "@/lib/format";
-import { fetchWithSessionRetry } from "@/lib/supabase/auth";
+import { getFastUserId } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/client";
 import { resolveLogType, type DailyLog } from "@/types/snapspend";
 import {
@@ -29,7 +29,7 @@ import { toast } from "sonner";
 
 interface PhotoJournalViewProps {
   logs: DailyLog[];
-  userId: string;
+  userId: string | null;
   initialNowIso: string;
   onCreated: (log: DailyLog) => void;
   onUpdated: (log: DailyLog) => void;
@@ -211,9 +211,10 @@ export function PhotoJournalView({
     let uploadedPath: string | null = null;
 
     try {
+      const uid = userId ?? (await getFastUserId());
       const supabase = createClient();
       const randomSuffix = Math.random().toString(36).slice(2, 8);
-      const filePath = `${userId}/${Date.now()}-${randomSuffix}.webp`;
+      const filePath = `${uid}/${Date.now()}-${randomSuffix}.webp`;
 
       const { error: uploadError } = await supabase.storage
         .from("receipts")
@@ -244,40 +245,29 @@ export function PhotoJournalView({
         createdAtIso = chosen.toISOString();
       }
 
-      const res = await fetchWithSessionRetry("/api/logs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const { data, error } = await supabase
+        .from("daily_logs")
+        .insert({
+          user_id: uid,
           type: "moment",
           amount: null,
           category: "Khoảnh khắc",
           note: caption.trim() || null,
           image_url: publicUrlData.publicUrl,
           created_at: createdAtIso,
-        }),
-      });
+        })
+        .select("*")
+        .single();
 
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: DailyLog;
-        error?: string;
-      };
-
-      if (!res.ok || !json.data) {
+      if (error || !data) {
         if (uploadedPath) {
           await supabase.storage.from("receipts").remove([uploadedPath]);
-        } else {
-          const fallbackPath = extractReceiptStoragePath(
-            publicUrlData.publicUrl,
-          );
-          if (fallbackPath) {
-            await supabase.storage.from("receipts").remove([fallbackPath]);
-          }
         }
-        throw new Error(json.error || "Không thể lưu ảnh. Vui lòng thử lại.");
+        throw new Error("Không thể lưu ảnh. Vui lòng thử lại.");
       }
 
       handleDiscardCaptured();
-      onCreated(json.data);
+      onCreated(data as DailyLog);
       toast.success("Đã lưu ảnh mới!");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
@@ -289,24 +279,28 @@ export function PhotoJournalView({
   async function handleSaveCaption(photo: DailyLog) {
     setUpdatingCaption(true);
     try {
-      const res = await fetchWithSessionRetry(`/api/logs/${photo.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const uid = userId ?? (await getFastUserId());
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("daily_logs")
+        .update({
           type: resolveLogType(photo),
           amount: photo.amount,
           category: photo.category,
           note: editingCaptionText.trim() || null,
           image_url: photo.image_url,
           created_at: photo.created_at,
-        }),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: DailyLog;
-      };
-      if (res.ok && json.data) {
-        onUpdated(json.data);
+        })
+        .eq("id", photo.id)
+        .eq("user_id", uid)
+        .select("*")
+        .single();
+
+      if (!error && data) {
+        onUpdated(data as DailyLog);
         setEditingCaptionId(null);
+      } else {
+        toast.error("Không thể cập nhật ghi chú.");
       }
     } finally {
       setUpdatingCaption(false);

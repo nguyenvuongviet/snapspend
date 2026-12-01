@@ -20,6 +20,7 @@ export const metadata: Metadata = {
     capable: true,
     statusBarStyle: "default",
     title: "Thu chi",
+    startupImage: ["/splash"],
   },
 };
 
