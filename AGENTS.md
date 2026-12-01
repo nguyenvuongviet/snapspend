@@ -12,7 +12,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ### 1. Design System & UI/UX (iOS Glassmorphism + Modern Blue)
 
-- **Mobile-First & PWA Ready:** Tối ưu giao diện cho màn hình điện thoại (`max-w-120` / `480px` căn giữa trên desktop), thao tác một tay, hỗ trợ `pt-safe` / `pb-safe` và `touch-manipulation`.
+- **Mobile-First & PWA Ready:** Tối ưu giao diện cho màn hình điện thoại (`max-w-120` / `480px` căn giữa trên desktop), thao tác một tay, hỗ trợ `pt-safe` / `pb-safe` và `touch-manipulation`. Cấu hình PWA đầy đủ với tên hiển thị **`Thu chi`** qua `app/manifest.ts`, `app/apple-icon.tsx` (`180x180`), `app/icon.tsx` (`512x512`) và `appleWebApp` metadata trong `app/layout.tsx` (loại trừ `/manifest.webmanifest`, `/apple-icon`, `/icon` khỏi `proxy.ts` matcher).
 - **Dual Theme tự động theo hệ thống + nút chuyển đổi nhanh (`ThemeToggle`):**
   - Kích hoạt đổi theme theo class `.dark` trên `<html>` với `@custom-variant dark (&:where(.dark, .dark *));` trong `app/globals.css`. Mặc định khi chưa có lựa chọn thủ công trong `localStorage` (`snapspend-theme`), tự động đồng bộ tức thì với `window.matchMedia('(prefers-color-scheme: dark)')` (cả qua inline script chống FOUC trong `app/layout.tsx` lẫn sự kiện `change`), kèm `themeColor` 2 chế độ sáng/tối trong `viewport`.
   - **Nền trang:** `bg-slate-50 dark:bg-zinc-950`

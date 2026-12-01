@@ -81,7 +81,7 @@ export function EntryForm({
 
   const [entryType, setEntryType] = useState<MoneyEntryType>("expense");
   const [selectedDate, setSelectedDate] = useState<string>(
-    () => initialDateYmd ?? toLocalYmd(new Date(initialNowIso)),
+    () => initialDateYmd ?? initialNowIso.slice(0, 10),
   );
   const [amountText, setAmountText] = useState("");
   const [expression, setExpression] = useState("");
@@ -132,7 +132,7 @@ export function EntryForm({
       setExistingImageUrl(editingLog.image_url ?? null);
     } else {
       setEntryType("expense");
-      setSelectedDate(initialDateYmd ?? toLocalYmd(new Date(initialNowIso)));
+      setSelectedDate(initialDateYmd ?? toLocalYmd(new Date()));
       setExpression("");
       setAmountText("");
       setKeypadOpen(false);
@@ -398,6 +398,7 @@ export function EntryForm({
   return (
     <>
       <form
+        suppressHydrationWarning
         onSubmit={handleSubmit}
         className={`space-y-2 ${isInlineSubmit ? "" : "pb-24"}`}
       >
@@ -435,6 +436,7 @@ export function EntryForm({
               <span>{formatDateWithWeekday(selectedDate)}</span>
             </button>
             <input
+              suppressHydrationWarning
               ref={dateInputRef}
               type="date"
               aria-label="Chọn ngày"
@@ -466,6 +468,7 @@ export function EntryForm({
               Ghi chú
             </label>
             <input
+              suppressHydrationWarning
               id={isEditMode ? "edit-note" : "entry-note"}
               name="note"
               type="text"
@@ -544,6 +547,7 @@ export function EntryForm({
               )}
               <div className="relative flex items-center w-full justify-end">
                 <input
+                  suppressHydrationWarning
                   id={isEditMode ? "edit-amount" : "entry-amount"}
                   name="amount"
                   type="text"

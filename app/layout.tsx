@@ -13,13 +13,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SnapSpend — Nhật ký chi tiêu & khoảnh khắc",
-  description:
-    "Ghi lại từng khoảnh khắc và chi tiêu hàng ngày theo phong cách Locket.",
+  title: "Thu chi",
+  description: "Quản lý thu chi & nhật ký ảnh",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
-    title: "SnapSpend",
+    statusBarStyle: "default",
+    title: "Thu chi",
   },
 };
 
@@ -47,7 +46,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <meta name="color-scheme" content="light dark" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-50 flex justify-center transition-colors">
+      <body
+        suppressHydrationWarning
+        className="min-h-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-50 flex justify-center transition-colors"
+      >
         <div className="w-full max-w-120 min-h-dvh flex flex-col">
           {children}
         </div>
